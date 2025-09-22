@@ -24,6 +24,17 @@ class AppearanceManager: ObservableObject {
     var lastCommittedWhiteTextColorHue: Double = 0.0
     var lastCommittedGreyTextColorHue: Double = 0.0
     
+    // UserDefaults keys for persistence
+    private let visualizerHueKey = "AppearanceManager.visualizerHue"
+    private let visualizerSaturationKey = "AppearanceManager.visualizerSaturation"
+    private let visualizerBrightnessKey = "AppearanceManager.visualizerBrightness"
+    private let redColorHueKey = "AppearanceManager.redColorHue"
+    private let orangeColorHueKey = "AppearanceManager.orangeColorHue"
+    private let greenColorHueKey = "AppearanceManager.greenColorHue"
+    private let purpleColorHueKey = "AppearanceManager.purpleColorHue"
+    private let whiteTextColorHueKey = "AppearanceManager.whiteTextColorHue"
+    private let greyTextColorHueKey = "AppearanceManager.greyTextColorHue"
+    
     // Default colors (extracted from current app)
     static var defaultVisualizerColor: Color {
         // Using the exact color provided by the user
@@ -37,20 +48,23 @@ class AppearanceManager: ObservableObject {
     static let defaultGreyTextColor = Color(hex: "#BBBBBB")
     
     private init() {
-        // Initialize with the actual default HSB values for #E4DAE5
-        visualizerHue = 300.0 // Purple hue (this is the actual default)
-        visualizerSaturation = 0.06 // Low saturation for muted color
-        visualizerBrightness = 0.90 // High brightness
+        // Load saved values from UserDefaults, fallback to defaults if not found
+        let defaults = UserDefaults.standard
         
-        // Initialize main UI colors
-        redColorHue = Self.defaultRedColor.hsb.hue * 360
-        orangeColorHue = Self.defaultOrangeColor.hsb.hue * 360
-        greenColorHue = Self.defaultGreenColor.hsb.hue * 360
-        purpleColorHue = Self.defaultPurpleColor.hsb.hue * 360
-        whiteTextColorHue = Self.defaultWhiteTextColor.hsb.hue * 360
-        greyTextColorHue = Self.defaultGreyTextColor.hsb.hue * 360
+        // Load visualizer settings
+        visualizerHue = defaults.object(forKey: visualizerHueKey) as? Double ?? 300.0
+        visualizerSaturation = defaults.object(forKey: visualizerSaturationKey) as? Double ?? 0.06
+        visualizerBrightness = defaults.object(forKey: visualizerBrightnessKey) as? Double ?? 0.90
         
-        // Initialize last committed state to defaults
+        // Load main UI colors
+        redColorHue = defaults.object(forKey: redColorHueKey) as? Double ?? (Self.defaultRedColor.hsb.hue * 360)
+        orangeColorHue = defaults.object(forKey: orangeColorHueKey) as? Double ?? (Self.defaultOrangeColor.hsb.hue * 360)
+        greenColorHue = defaults.object(forKey: greenColorHueKey) as? Double ?? (Self.defaultGreenColor.hsb.hue * 360)
+        purpleColorHue = defaults.object(forKey: purpleColorHueKey) as? Double ?? (Self.defaultPurpleColor.hsb.hue * 360)
+        whiteTextColorHue = defaults.object(forKey: whiteTextColorHueKey) as? Double ?? (Self.defaultWhiteTextColor.hsb.hue * 360)
+        greyTextColorHue = defaults.object(forKey: greyTextColorHueKey) as? Double ?? (Self.defaultGreyTextColor.hsb.hue * 360)
+        
+        // Initialize last committed state to current values
         lastCommittedRedColorHue = redColorHue
         lastCommittedOrangeColorHue = orangeColorHue
         lastCommittedGreenColorHue = greenColorHue
@@ -79,6 +93,18 @@ class AppearanceManager: ObservableObject {
         lastCommittedPurpleColorHue = purpleColorHue
         lastCommittedWhiteTextColorHue = whiteTextColorHue
         lastCommittedGreyTextColorHue = greyTextColorHue
+        
+        // Clear UserDefaults to reset to defaults
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: visualizerHueKey)
+        defaults.removeObject(forKey: visualizerSaturationKey)
+        defaults.removeObject(forKey: visualizerBrightnessKey)
+        defaults.removeObject(forKey: redColorHueKey)
+        defaults.removeObject(forKey: orangeColorHueKey)
+        defaults.removeObject(forKey: greenColorHueKey)
+        defaults.removeObject(forKey: purpleColorHueKey)
+        defaults.removeObject(forKey: whiteTextColorHueKey)
+        defaults.removeObject(forKey: greyTextColorHueKey)
     }
     
     // Save current state as committed
@@ -89,6 +115,18 @@ class AppearanceManager: ObservableObject {
         lastCommittedPurpleColorHue = purpleColorHue
         lastCommittedWhiteTextColorHue = whiteTextColorHue
         lastCommittedGreyTextColorHue = greyTextColorHue
+        
+        // Save to UserDefaults for persistence
+        let defaults = UserDefaults.standard
+        defaults.set(visualizerHue, forKey: visualizerHueKey)
+        defaults.set(visualizerSaturation, forKey: visualizerSaturationKey)
+        defaults.set(visualizerBrightness, forKey: visualizerBrightnessKey)
+        defaults.set(redColorHue, forKey: redColorHueKey)
+        defaults.set(orangeColorHue, forKey: orangeColorHueKey)
+        defaults.set(greenColorHue, forKey: greenColorHueKey)
+        defaults.set(purpleColorHue, forKey: purpleColorHueKey)
+        defaults.set(whiteTextColorHue, forKey: whiteTextColorHueKey)
+        defaults.set(greyTextColorHue, forKey: greyTextColorHueKey)
     }
     
     // Restore to last committed state (not defaults)
