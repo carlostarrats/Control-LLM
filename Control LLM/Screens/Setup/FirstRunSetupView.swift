@@ -59,7 +59,7 @@ struct FirstRunSetupView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     // Slice 1: Top section - CONTROL V1.1 left, 80GB AVAILABLE right
                     HStack {
-                        Text(NSLocalizedString("CONTROL V1.1", comment: ""))
+                        Text(NSLocalizedString("CONTROL V1.2", comment: ""))
                             .font(.custom("IBMPlexMono", size: 12))
                             .fontWeight(.bold)
                             .foregroundColor(Color(hex: "141414"))
