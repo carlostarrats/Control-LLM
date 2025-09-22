@@ -979,9 +979,7 @@ struct TextModalView: View {
                         updateEffectiveProcessingState()
                     }
                     .onChange(of: messageText) { _, _ in
-                        if !viewModel.llm.isProcessing && hasModelsInstalled { // Only play sound if not processing and models available
-                            FeedbackService.shared.playSound(.keyPress)
-                        }
+                        // Text changed - no custom sound needed
                     }
                     .onTapGesture {
                         if !viewModel.llm.isProcessing && hasModelsInstalled { // Only allow focus if not processing and models available
