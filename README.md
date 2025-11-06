@@ -1,6 +1,6 @@
 # Control LLM
 
-A text-only LLM interaction app for iOS.
+A text-only [LLM interaction app](https://apps.apple.com/us/app/control-llm-interface/id6752229004?mt=8) for iOS.
 
 ## Issues & Questions
 
