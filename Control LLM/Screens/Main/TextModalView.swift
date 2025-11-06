@@ -920,7 +920,7 @@ struct TextModalView: View {
     // MARK: input bar --------------------------------------------------------
     private var inputBar: some View {
         VStack {
-            HStack(alignment: .center, spacing: 12) {
+            HStack(alignment: .bottom, spacing: 12) {
                 // Plus button with full-height background matching input bar
                 ZStack {
                     Color(hex: "#0f0f0f")
@@ -994,7 +994,11 @@ struct TextModalView: View {
                             }
                         }, alignment: .leading
                     ) // Generating response overlay - with delay
-                    .overlay(sendButtonOverlay, alignment: .trailing) // Send button - always visible
+                    .overlay(
+                        sendButtonOverlay
+                            .offset(x: 2, y: -6), // Move button 2px right, 6px up from bottom
+                        alignment: .bottomTrailing
+                    )
                     .animation(.easeInOut(duration: 0.05), value: isTextFieldFocused)
             }
             .padding(.horizontal, 20)
