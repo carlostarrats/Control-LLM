@@ -280,7 +280,7 @@ struct SystemInfoView: View {
                 
                 Spacer()
                 
-                Text(NSLocalizedString("1.2", comment: ""))
+                Text(NSLocalizedString("1.3", comment: ""))
                     .font(.custom("IBMPlexMono", size: 14))
                     .foregroundColor(Color(hex: "#555555"))
             }
