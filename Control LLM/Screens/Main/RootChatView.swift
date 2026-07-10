@@ -15,11 +15,11 @@ struct RootChatView: View {
     @State private var showScreensaver = false
     @FocusState private var sourceFocused: Bool
 
-    private let background = Color(hex: "#0D0D0D")
-    private let bright = Color(hex: "#EEEEEE")
-    private let answerColor = Color(hex: "#D0D0D0")
-    private let muted = Color(hex: "#5A5A5A")
-    private var accent: Color { ColorManager.shared.greenColor }
+    private let background = Color(hex: "#1D1D1D")
+    private let textGrey = Color(hex: "#BBBBBB")
+    private let muted = Color(hex: "#666666")
+    private var tui: Color { Color(hex: "#BBBBBB") }          // borders + labels
+    private var answerColor: Color { ColorManager.shared.redColor }
 
     private var sendDisabled: Bool {
         !chat.isGenerating && input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -30,18 +30,18 @@ struct RootChatView: View {
             background.ignoresSafeArea()
 
             VStack(spacing: 10) {
-                header
+                screensaverToggle
 
-                TerminalPane("INPUT", accent: accent, background: background) {
+                TerminalPane("INPUT", accent: tui, background: background) {
                     inputContent
                 }
 
-                TerminalPane("OUTPUT", accent: accent, background: background) {
+                TerminalPane("OUTPUT", accent: tui, background: background) {
                     outputContent
                 }
                 .frame(maxHeight: .infinity)
 
-                TerminalPane("SOURCE", accent: accent, background: background) {
+                TerminalPane("SOURCE", accent: tui, background: background) {
                     sourceRow
                 }
 
@@ -76,30 +76,19 @@ struct RootChatView: View {
         }
     }
 
-    // MARK: - Header
+    // MARK: - Top toggle (centered screensaver symbol)
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            Text("CONTROL")
-                .font(.custom("IBMPlexMono", size: 13))
-                .tracking(3)
-                .foregroundColor(accent)
-            Text("// LOCAL")
-                .font(.custom("IBMPlexMono", size: 10))
-                .foregroundColor(muted)
-            Spacer()
-            Button {
-                sourceFocused = false
-                showScreensaver = true
-            } label: {
-                Image(systemName: "waveform")
-                    .font(.system(size: 16))
-                    .foregroundColor(muted)
-                    .frame(width: 36, height: 30)
-            }
-            .accessibilityLabel("Screensaver")
+    private var screensaverToggle: some View {
+        Button {
+            sourceFocused = false
+            showScreensaver = true
+        } label: {
+            Image(systemName: "circle.dotted")
+                .font(.system(size: 20))
+                .foregroundColor(textGrey)
+                .frame(width: 44, height: 44)
         }
-        .padding(.horizontal, 2)
+        .accessibilityLabel("Screensaver")
     }
 
     // MARK: - INPUT
@@ -107,7 +96,7 @@ struct RootChatView: View {
     private var inputContent: some View {
         Text(chat.question.isEmpty ? "—" : chat.question)
             .font(.custom("IBMPlexMono", size: 15))
-            .foregroundColor(chat.question.isEmpty ? muted : bright)
+            .foregroundColor(chat.question.isEmpty ? muted : textGrey)
             .frame(maxWidth: .infinity, alignment: .leading)
             .textSelection(.enabled)
     }
@@ -120,7 +109,7 @@ struct RootChatView: View {
                 if let err = chat.errorMessage {
                     Text(err)
                         .font(.custom("IBMPlexMono", size: 14))
-                        .foregroundColor(ColorManager.shared.redColor)
+                        .foregroundColor(answerColor)
                 } else if chat.answer.isEmpty && chat.isGenerating {
                     Text("thinking…")
                         .font(.custom("IBMPlexMono", size: 14))
@@ -159,12 +148,12 @@ struct RootChatView: View {
         HStack(alignment: .center, spacing: 8) {
             Text(">>>")
                 .font(.custom("IBMPlexMono", size: 15))
-                .foregroundColor(accent)
+                .foregroundColor(textGrey)
 
             TextField("", text: $input, axis: .vertical)
                 .font(.custom("IBMPlexMono", size: 15))
-                .foregroundColor(bright)
-                .tint(accent)
+                .foregroundColor(textGrey)
+                .tint(textGrey)
                 .lineLimit(1...4)
                 .focused($sourceFocused)
                 .overlay(alignment: .leading) {
@@ -190,7 +179,7 @@ struct RootChatView: View {
                     .foregroundColor(background)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 5)
-                    .background(RoundedRectangle(cornerRadius: 2).fill(sendDisabled ? muted : accent))
+                    .background(RoundedRectangle(cornerRadius: 2).fill(sendDisabled ? muted : textGrey))
             }
             .disabled(sendDisabled)
             .accessibilityLabel(chat.isGenerating ? "Stop" : "Send")
