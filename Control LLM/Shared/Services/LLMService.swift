@@ -730,8 +730,16 @@ final class LLMService: @unchecked Sendable {
 
         // Use async/await with proper completion handling
         return try await withCheckedThrowingContinuation { continuation in
-            // Track completion state to prevent multiple continuations
+            // Serialize completion so timeout, error, and NULL-completion can never double-resume.
+            let completionLock = NSLock()
             var hasCompleted = false
+            func completeOnce(_ action: () -> Void) {
+                completionLock.lock()
+                defer { completionLock.unlock() }
+                guard !hasCompleted else { return }
+                hasCompleted = true
+                action()
+            }
 
             // Capture Swift strings for safe use inside the background block
             let promptToSend = prompt
@@ -741,8 +749,7 @@ final class LLMService: @unchecked Sendable {
             // Increased timeout for multi-pass processing scenarios
             let timeoutTask = Task {
                 try await Task.sleep(nanoseconds: 180_000_000_000) // 180 seconds (3 minutes)
-                if !hasCompleted {
-                    hasCompleted = true
+                completeOnce {
                     continuation.resume(throwing: NSError(domain: "LLMService", code: 20, userInfo: [NSLocalizedDescriptionKey: "Streaming generation timed out. This may happen with very large documents requiring multi-pass processing."]))
                 }
             }
@@ -751,8 +758,7 @@ final class LLMService: @unchecked Sendable {
             DispatchQueue.global(qos: .userInitiated).async {
                 // CRASH PROTECTION: Validate strings before converting to C strings
                 guard !modelNameToSend.isEmpty, !promptToSend.isEmpty else {
-                    if !hasCompleted {
-                        hasCompleted = true
+                    completeOnce {
                         timeoutTask.cancel()
                         continuation.resume(throwing: NSError(domain: "LLMService", code: 19, userInfo: [NSLocalizedDescriptionKey: "Invalid strings for C++ bridge"]))
                     }
@@ -764,37 +770,34 @@ final class LLMService: @unchecked Sendable {
                         llm_bridge_generate_stream_block(context, modelNameCString, promptCString, { piece in
                             if let piece = piece {
                                 let pieceString = String(cString: piece, encoding: .utf8) ?? ""
-                                
-                                // Check for token limit marker
-                                if pieceString == "__TOKEN_LIMIT_REACHED__" {
-                                    if !hasCompleted {
-                                        hasCompleted = true
+
+                                // Model ran out of memory mid-generation (emitted by the bridge).
+                                if pieceString == "__MEMORY_ALLOCATION_FAILED__" {
+                                    completeOnce {
                                         timeoutTask.cancel()
-                                        continuation.resume(throwing: NSError(domain: "LLMService", 
-                                                                           code: 27, 
-                                                                           userInfo: [NSLocalizedDescriptionKey: "Response generation reached the maximum token limit (2000 tokens). The response may be incomplete. Consider asking a more specific question or breaking your request into smaller parts."]))
+                                        continuation.resume(throwing: NSError(domain: "LLMService", code: 28, userInfo: [NSLocalizedDescriptionKey: "The model ran out of memory while generating. Try a smaller model or a shorter prompt."]))
                                     }
                                     return
                                 }
-                                
+
+                                // Reached the max token limit.
+                                if pieceString == "__TOKEN_LIMIT_REACHED__" {
+                                    completeOnce {
+                                        timeoutTask.cancel()
+                                        continuation.resume(throwing: NSError(domain: "LLMService", code: 27, userInfo: [NSLocalizedDescriptionKey: "Response generation reached the maximum token limit (2000 tokens). The response may be incomplete. Consider asking a more specific question or breaking your request into smaller parts."]))
+                                    }
+                                    return
+                                }
+
                                 if !pieceString.isEmpty {
-                                    // CRITICAL FIX: Use DispatchQueue.main.async for reliable callback execution
-                                    NSLog("LLMService: Callback received token: '\(pieceString)'")
-                                    NSLog("LLMService: About to call DispatchQueue.main.async")
                                     DispatchQueue.main.async {
-                                        NSLog("LLMService: Inside DispatchQueue.main.async")
-                                        Task {
-                                            NSLog("LLMService: About to call onToken with: '\(pieceString)'")
-                                            await onToken(pieceString)
-                                            NSLog("LLMService: onToken call completed")
-                                        }
+                                        Task { await onToken(pieceString) }
                                     }
                                 }
                             } else {
-                                if !hasCompleted {
-                                    hasCompleted = true
+                                // NULL piece = stream finished normally.
+                                completeOnce {
                                     timeoutTask.cancel()
-                                    // Call completion callback when streaming finishes
                                     continuation.resume(returning: ())
                                 }
                             }
