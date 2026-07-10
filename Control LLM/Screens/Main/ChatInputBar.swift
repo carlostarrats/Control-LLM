@@ -31,9 +31,7 @@ struct ChatInputBar: View {
 
             HStack(alignment: .bottom, spacing: 10) {
                 Button(action: onAttach) {
-                    Image(systemName: "paperclip")
-                        .font(.system(size: 18))
-                        .foregroundColor(colorManager.greyTextColor)
+                    DottedPaperclip(color: colorManager.greyTextColor, size: 22)
                         .frame(width: 32, height: 32)
                 }
                 .accessibilityLabel("Attach file")
@@ -46,16 +44,20 @@ struct ChatInputBar: View {
                     .padding(.vertical, 6)
 
                 Button(action: { isGenerating ? onStop() : onSend() }) {
-                    Image(systemName: isGenerating ? "stop.fill" : "arrow.up")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundColor(background)
-                        .frame(width: 32, height: 32)
-                        .background(Rectangle().fill(sendDisabled ? colorManager.greyTextColor.opacity(0.5) : colorManager.whiteTextColor))
+                    Group {
+                        if isGenerating {
+                            RoundedRectangle(cornerRadius: 3)
+                                .dotted(colorManager.whiteTextColor)
+                                .frame(width: 15, height: 15)
+                        } else {
+                            DottedArrowUp(color: sendDisabled ? colorManager.greyTextColor.opacity(0.5) : colorManager.whiteTextColor, size: 22)
+                        }
+                    }
+                    .frame(width: 32, height: 32)
                 }
                 .disabled(sendDisabled)
                 .accessibilityLabel(isGenerating ? "Stop" : "Send")
             }
-            .padding(.horizontal, 20)
             .padding(.vertical, 8)
         }
     }
