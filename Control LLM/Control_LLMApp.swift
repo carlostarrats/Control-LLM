@@ -94,7 +94,7 @@ struct Control_LLMApp: App {
                     FirstRunSetupView()
                         .environmentObject(ColorManager.shared)
                 } else {
-                    MainView()
+                    RootChatView()
                         .environmentObject(ColorManager.shared)
                         .onAppear {
                             ColorManager.shared.refreshColors()
