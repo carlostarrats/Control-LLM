@@ -3,18 +3,19 @@
 //  Control LLM
 //
 //  One question, one answer. Plain text, left-aligned, a divider, no bubbles,
-//  no running history. A single copy affordance on the answer.
+//  no running history. Colors come from ColorManager so theme changes apply.
 //
 
 import SwiftUI
 
 struct QuestionAnswerView: View {
     @ObservedObject var chat: ChatSessionViewModel
+    @EnvironmentObject var colorManager: ColorManager
 
-    private let questionColor = Color(hex: "#BBBBBB")
-    private var answerColor: Color { ColorManager.shared.redColor }   // red output text
-    private let dividerColor = Color(hex: "#666666")
-    private let mutedColor = Color(hex: "#666666")
+    private var questionColor: Color { colorManager.greyTextColor }
+    private var answerColor: Color { colorManager.redColor }
+    private var dividerColor: Color { colorManager.greyTextColor.opacity(0.4) }
+    private var mutedColor: Color { colorManager.greyTextColor.opacity(0.55) }
 
     var body: some View {
         ScrollView {
@@ -38,7 +39,7 @@ struct QuestionAnswerView: View {
                     if let err = chat.errorMessage {
                         Text(err)
                             .font(.custom("IBMPlexMono", size: 14))
-                            .foregroundColor(ColorManager.shared.redColor)
+                            .foregroundColor(answerColor)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     } else if chat.answer.isEmpty && chat.isGenerating {
                         Text("thinking…")

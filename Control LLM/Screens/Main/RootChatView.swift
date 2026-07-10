@@ -14,6 +14,8 @@ struct RootChatView: View {
     @State private var showSettings = false
     @State private var showScreensaver = false
 
+    @EnvironmentObject var colorManager: ColorManager
+
     private let background = Color(hex: "#1D1D1D")
 
     var body: some View {
@@ -27,7 +29,7 @@ struct RootChatView: View {
                 } label: {
                     Image(systemName: "circle.dotted")
                         .font(.system(size: 20))
-                        .foregroundColor(Color(hex: "#BBBBBB"))
+                        .foregroundColor(colorManager.greyTextColor)
                         .frame(width: 44, height: 44)
                 }
                 .accessibilityLabel("Screensaver")
@@ -44,12 +46,11 @@ struct RootChatView: View {
                     onStop: { chat.stop() },
                     onAttach: { /* Task 9: file attach */ }
                 )
-                .padding(.horizontal, 16)
                 .padding(.bottom, 6)
 
                 // Grabber hint for the settings sheet
                 Capsule()
-                    .fill(Color(hex: "#666666"))
+                    .fill(colorManager.greyTextColor.opacity(0.6))
                     .frame(width: 36, height: 5)
                     .padding(.top, 6)
                     .padding(.bottom, 8)
