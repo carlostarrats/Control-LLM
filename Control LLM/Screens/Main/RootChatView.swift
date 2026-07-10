@@ -46,15 +46,26 @@ struct RootChatView: View {
                     onStop: { chat.stop() },
                     onAttach: { /* Task 9: file attach */ }
                 )
-                .padding(.bottom, 6)
 
-                // Grabber hint for the settings sheet
-                Capsule()
-                    .fill(colorManager.greyTextColor.opacity(0.6))
-                    .frame(width: 36, height: 5)
-                    .padding(.top, 6)
-                    .padding(.bottom, 8)
-                    .onTapGesture { showSettings = true }
+                // Settings card — a distinct shade so it stands out, with a
+                // full-width top line matching the input bar's top line.
+                Button {
+                    showSettings = true
+                } label: {
+                    VStack(spacing: 0) {
+                        Rectangle()
+                            .fill(colorManager.greyTextColor.opacity(0.35))
+                            .frame(height: 1)
+                        Capsule()
+                            .fill(colorManager.greyTextColor.opacity(0.6))
+                            .frame(width: 36, height: 5)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                    }
+                    .background(Color(hex: "#2A2A2A").ignoresSafeArea(edges: .bottom))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Settings")
             }
         }
         .preferredColorScheme(.dark)
