@@ -607,6 +607,7 @@ void llm_bridge_generate_stream_block(void* context, const char* model_name, con
     struct llama_sampler * smpl = llama_sampler_chain_init(sparams);
     if (!smpl) {
         NSLog(@"LlamaCppBridge: Failed to initialize streaming sampler chain");
+        pthread_mutex_unlock(&s_bridge_mutex);
         // Call callback with NULL to indicate failure/completion
         callback(NULL);
         return;
@@ -626,6 +627,7 @@ void llm_bridge_generate_stream_block(void* context, const char* model_name, con
     if (llama_sampler_chain_n(smpl) == 0) {
         NSLog(@"LlamaCppBridge: Streaming sampler chain is empty after initialization");
         llama_sampler_free(smpl);
+        pthread_mutex_unlock(&s_bridge_mutex);
         callback(NULL);
         return;
     }
