@@ -138,20 +138,20 @@ class ModelValidationService {
             throw ModelValidationError.suspiciousFileSize
         }
         
-        // Calculate SHA-256 checksum
-        let calculatedChecksum = try await calculateSHA256Checksum(for: modelURL)
-        SecureLogger.log("ModelValidationService: Calculated checksum: \(calculatedChecksum)")
-        
-        // Get expected checksum
-        let expected = expectedChecksum ?? modelChecksums[modelURL.lastPathComponent]
-        
-        // Check if this is a bundled model
+        // Bundled models are shipped inside the app bundle and are already trusted:
+        // validate structurally WITHOUT hashing the whole (multi-GB) file.
         let isBundledModel = bundledModelNames.contains(modelURL.lastPathComponent)
-        
         if isBundledModel {
             SecureLogger.log("ModelValidationService: Bundled model detected - performing basic validation for \(modelURL.lastPathComponent)")
             return try await validateBundledModel(at: modelURL)
         }
+
+        // For external (downloaded) models only, compute the checksum (chunked/streamed).
+        let calculatedChecksum = try await calculateSHA256Checksum(for: modelURL)
+        SecureLogger.log("ModelValidationService: Calculated checksum: \(calculatedChecksum)")
+
+        // Get expected checksum
+        let expected = expectedChecksum ?? modelChecksums[modelURL.lastPathComponent]
         
         // For external models, perform full checksum validation
         if let expectedChecksum = expected {
@@ -185,6 +185,21 @@ class ModelValidationService {
         return true
     }
     
+    /// Streams a file through SHA-256 in 1 MB chunks so multi-GB models are never
+    /// fully resident in memory. Returns lowercase hex with no prefix.
+    static func sha256Hex(ofFileAt url: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        let chunkSize = 1024 * 1024 // 1 MB
+        while true {
+            let chunk = try handle.read(upToCount: chunkSize) ?? Data()
+            if chunk.isEmpty { break }
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().compactMap { String(format: "%02x", $0) }.joined()
+    }
+
     /// Calculates SHA-256 checksum for a file
     /// - Parameter fileURL: URL to the file
     /// - Returns: SHA-256 checksum as hex string
@@ -192,9 +207,7 @@ class ModelValidationService {
         return try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
-                    let fileData = try Data(contentsOf: fileURL)
-                    let hash = SHA256.hash(data: fileData)
-                    let hashString = hash.compactMap { String(format: "%02x", $0) }.joined()
+                    let hashString = try ModelValidationService.sha256Hex(ofFileAt: fileURL)
                     continuation.resume(returning: "SHA256:\(hashString)")
                 } catch {
                     continuation.resume(throwing: error)
