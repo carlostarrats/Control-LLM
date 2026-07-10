@@ -17,7 +17,7 @@ class ModelDownloadService: ObservableObject {
     @Published var queuedModels: [String] = []
     @Published var downloadErrors: [String: String] = [:]
     
-    private var downloadTasks: [String: URLSessionDataTask] = [:]
+    private var downloadTasks: [String: URLSessionTask] = [:]
     private var cancellables = Set<AnyCancellable>()
     private var isProcessingQueue = false
     
@@ -217,45 +217,51 @@ class ModelDownloadService: ObservableObject {
             try FileManager.default.removeItem(at: destinationURL)
         }
         
-        // Use URLSession with proper progress tracking
-        let (data, response) = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(Data, URLResponse?), Error>) in
-            let task = URLSession.shared.dataTask(with: url) { data, response, error in
+        // Stream the download straight to disk. Never buffer the whole (multi-GB) model in RAM.
+        let (tempFileURL, response) = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(URL, URLResponse?), Error>) in
+            let task = URLSession.shared.downloadTask(with: url) { location, response, error in
                 if let error = error {
                     continuation.resume(throwing: error)
                     return
                 }
-                
-                guard let data = data else {
-                    continuation.resume(throwing: ModelDownloadError.downloadFailed("No data received"))
+                guard let location = location else {
+                    continuation.resume(throwing: ModelDownloadError.downloadFailed("No file received"))
                     return
                 }
-                
-                continuation.resume(returning: (data, response))
+                // `location` is deleted as soon as this handler returns, so move it out synchronously.
+                let staged = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                do {
+                    try FileManager.default.moveItem(at: location, to: staged)
+                    continuation.resume(returning: (staged, response))
+                } catch {
+                    continuation.resume(throwing: error)
+                }
             }
-            
+
             // Store task for potential cancellation
             downloadTasks[modelFilename] = task
-            
+
             // Start download
             task.resume()
-            
+
             // Monitor progress
             Task {
                 await monitorDownloadProgress(task: task, modelFilename: modelFilename)
             }
         }
-        
+
         // Check response
         guard let httpResponse = response as? HTTPURLResponse,
               (200...299).contains(httpResponse.statusCode) else {
+            try? FileManager.default.removeItem(at: tempFileURL)
             throw ModelDownloadError.downloadFailed("Download failed with invalid response")
         }
-        
-        // Save data to file
-        try data.write(to: destinationURL)
+
+        // Move the completed file into place (a local filesystem move, no RAM blowup)
+        try FileManager.default.moveItem(at: tempFileURL, to: destinationURL)
     }
     
-    private func monitorDownloadProgress(task: URLSessionDataTask, modelFilename: String) async {
+    private func monitorDownloadProgress(task: URLSessionTask, modelFilename: String) async {
         while !task.progress.isFinished && !task.progress.isCancelled {
             await MainActor.run {
                 downloadProgress[modelFilename] = task.progress.fractionCompleted
