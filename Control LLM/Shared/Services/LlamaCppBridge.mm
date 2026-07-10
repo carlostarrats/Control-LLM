@@ -638,6 +638,7 @@ void llm_bridge_generate_stream_block(void* context, const char* model_name, con
     
     int tokens_generated = 0;
     bool hit_token_limit = false;
+    bool in_thinking_mode = false; // per-generation state; reset every call (was a leaky function-static)
     int cancellation_check_counter = 0;
             const int cancellation_check_frequency = 1; // Check every token for immediate cancellation
     
@@ -684,7 +685,6 @@ void llm_bridge_generate_stream_block(void* context, const char* model_name, con
                 std::string piece_str(piece_buf, piece_buf + nbytes);
                 
                 // QWEN THINKING FIX: Completely hide thinking tags and their content
-                static bool in_thinking_mode = false;
                 std::string clean_piece = piece_str;
                 
                 // Check for thinking tags - completely hide them (more robust detection)
