@@ -314,35 +314,27 @@ final class LLMService: @unchecked Sendable {
         }
         
         
-        // PERFORMANCE OPTIMIZATION: Enhanced parallel model switching
-        
-        // Start parallel operations for faster initialization
-        async let backgroundTasks: Void = {
-            // Clear previous model in background (non-blocking)
-            Task.detached(priority: .background) { [weak self] in
-                self?.unloadModel()
-            }
-            
-            // Pre-warm memory management in parallel
-            Task.detached(priority: .utility) { [weak self] in
-                await self?.preWarmMemoryForModel(modelFilename)
-            }
-            
-            // Pre-fetch any cached data in parallel
-            Task.detached(priority: .utility) { [weak self] in
-                await self?.preLoadModelCache(modelFilename)
-            }
-        }()
-        
-        // Set new model info first (non-blocking)
+        // Clear the previous model FIRST and synchronously, so it can never race
+        // (and free) the fresh model we're about to load. This is the fix for the
+        // "no response after restart / model switch" bug: previously unloadModel()
+        // ran in a detached Task that could execute concurrently with the load and
+        // null out the just-loaded model pointer.
+        unloadModel()
+
+        // Independent prep work that does NOT touch the model pointers can still run
+        // in parallel with each other while we set up the new model info.
+        async let preWarm: Void = preWarmMemoryForModel(modelFilename)
+        async let preLoad: Void = preLoadModelCache(modelFilename)
+
+        // Set new model info
         self.modelPath = modelURL.path
         self.currentModelFilename = modelFilename
-        
+
         // Reset conversation count when switching models
         conversationCount = 0
-        
-        // Wait for background preparation to complete
-        await backgroundTasks
+
+        // Wait for the independent prep to finish before loading
+        _ = await (preWarm, preLoad)
         
         // Load the model using llama.cpp with optimized timeout for better UX
         do {
