@@ -33,20 +33,31 @@ Plan 1 (`2026-07-09-engine-hardening.md`), Plan 2 (`2026-07-09-ui-rebuild.md`).
   `SettingsModalView`, `MainViewModel`, root `ChatViewModel`; first run opens
   `RootChatView`; Settings system info reads `HybridLLMService`. Ollama path and
   in-app test harnesses removed. Unit tests: `Control LLMTests` (fake engine, no model).
-  Not yet checked with a real model on device.
+  Review follow-ups on the same branch: length limit returns the partial answer
+  (`.truncated`) instead of an error; Stop is scoped to the caller; only
+  `<think>`/`<thinking>` are hidden and an unclosed block is released; download
+  cancel uses per-attempt tokens; two bridge buffer bugs fixed; models now load
+  on the GPU (`n_gpu_layers = 999`; the old `-1`/`0` meant CPU-only).
+  `FileProcessingService`/`LargeFileProcessingService` (old attach flow) deleted.
+  Bridge checked with a real model on macOS (stream, limit, too-long, cancel,
+  stale pointer, 27/27 layers on GPU); not yet on an iPhone.
 
 ## Engine architecture (current)
 
 - `LLMService` (`Shared/Services/LLMService.swift`) is the only owner of the llama.cpp
   model/context pointers. Every bridge call that touches them runs on one serial
   queue, so frees never overlap a generation. `generate` returns an
-  `AsyncThrowingStream` consumed in order; dropping/cancelling it cancels the run.
-  Cancel only sets the bridge's atomic flag (never blocks, never frees).
+  `AsyncThrowingStream` consumed in order; dropping/cancelling it cancels that run
+  only (`GenerationRegistry` tracks which). Cancel only sets the bridge's atomic
+  flag (never blocks, never frees). The flag also aborts prompt evaluation, but
+  llama.cpp honours that on CPU only; on GPU a Stop waits for the prompt pass.
 - `HybridLLMService` (`@MainActor`) is the app's entry point and holds the state
   machines (model: unloaded/loading/loaded/unloading; generation:
   idle/loading/generating/stopping). Loads, unloads and generations run one at a
-  time behind an async lock and throw their errors to the caller. It preloads on
-  `modelDidChange` and unloads in `handleEnteredBackground()`.
+  time behind an async lock and throw their errors to the caller; hitting the
+  length limit is not an error (`generateResponse` returns `.truncated`). Stop =
+  cancel the calling Task. Background and model change stop everything and bump
+  an epoch so queued requests give up. A failed load unloads the engine.
 - `ChatSessionViewModel`: idle/generating/stopping + a run number per send; Send is
   refused until a Stop finishes; stale runs' tokens are ignored.
 - Bridge (`LlamaCppBridge.mm`) checks every context/model pointer against the live

@@ -4,6 +4,8 @@
 > `ChatMessage` lives in `Shared/Utils/ChatMessage.swift`, `ensureModelStateIsClean()`
 > is now `handleEnteredBackground()` (called on `.background` only), and the
 > engine API is described in `2026-07-09-STATUS-and-next.md` → "Engine architecture".
+> `FileProcessingService`/`LargeFileProcessingService` were deleted with the old UI
+> (commit 8019796); Task 9 needs a new file path (restore from git if useful).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or executing-plans. Steps use checkbox (`- [ ]`) syntax.
 
