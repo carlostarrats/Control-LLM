@@ -384,13 +384,14 @@ final class ModelManager: ObservableObject {
     
     func deleteModel(_ model: LLMModelInfo) async throws {
         
-        // If this is the currently selected model, clear the selection and tell
-        // observers, so the engine unloads it (and the chat screen resets) before
-        // its file disappears. refreshAvailableModels() below selects another
-        // installed model, if any, and announces that one too.
+        // If this is the currently selected model, clear the selection and wait
+        // for the engine to stop and unload it before its file disappears, then
+        // tell observers (the chat screen resets). refreshAvailableModels() below
+        // selects another installed model, if any, and announces that one too.
         if selectedModel?.filename == model.filename {
             selectedModel = nil
             userDefaults.removeObject(forKey: selectedModelKey)
+            await HybridLLMService.shared.selectedModelDidChange()
             NotificationCenter.default.post(name: .modelDidChange, object: nil)
         }
         
