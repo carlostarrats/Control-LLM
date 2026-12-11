@@ -12,7 +12,6 @@ import Security
 extension Notification.Name {
     static let clearAllConversationData = Notification.Name("clearAllConversationData")
     static let clearPerformanceData = Notification.Name("clearPerformanceData")
-    static let clearCppBridgeMemory = Notification.Name("clearCppBridgeMemory")
     static let clearCoreDataCache = Notification.Name("clearCoreDataCache")
     static let clearSystemCaches = Notification.Name("clearSystemCaches")
 }
@@ -94,8 +93,8 @@ class DataCleanupManager {
             // 4. Clear Metal memory
             self.clearMetalMemory()
             
-            // 5. Clear C++ bridge memory
-            self.clearCppBridgeMemory()
+            // (The model's context memory is already cleared after every
+            // generation by the bridge, so there is no separate bridge step.)
             
             // 6. Clear secure storage
             self.clearSecureStorage()
@@ -203,15 +202,6 @@ class DataCleanupManager {
     
     private func clearMetalMemory() {
         MetalMemoryManager.shared.performSecurityCleanup()
-    }
-    
-    private func clearCppBridgeMemory() {
-        
-        // Call the C++ bridge reset context function to clear memory
-        llm_bridge_reset_context(nil)
-        
-        // Also post notification for any other cleanup handlers
-        NotificationCenter.default.post(name: .clearCppBridgeMemory, object: nil)
     }
     
     private func clearSecureStorage() {
@@ -350,7 +340,6 @@ class IncrementalCleanupManager {
         case conversationData = "conversation_data"
         case temporaryFiles = "temporary_files"
         case metalMemory = "metal_memory"
-        case cppBridgeMemory = "cpp_bridge_memory"
         case secureStorage = "secure_storage"
         case userDefaults = "user_defaults"
         case systemCaches = "system_caches"
@@ -386,7 +375,6 @@ class IncrementalCleanupManager {
             case .conversationData: return 2.0
             case .temporaryFiles: return 1.0
             case .metalMemory: return 0.5
-            case .cppBridgeMemory: return 0.5
             case .secureStorage: return 1.5
             case .userDefaults: return 0.3
             case .systemCaches: return 3.0
@@ -403,7 +391,6 @@ class IncrementalCleanupManager {
                 CleanupTask(type: .conversationData, priority: .high),
                 CleanupTask(type: .temporaryFiles, priority: .medium),
                 CleanupTask(type: .metalMemory, priority: .low),
-                CleanupTask(type: .cppBridgeMemory, priority: .low),
                 CleanupTask(type: .secureStorage, priority: .medium),
                 CleanupTask(type: .userDefaults, priority: .low),
                 CleanupTask(type: .systemCaches, priority: .high)
@@ -455,8 +442,6 @@ class IncrementalCleanupManager {
             await clearTemporaryFilesIncremental()
         case .metalMemory:
             await clearMetalMemoryIncremental()
-        case .cppBridgeMemory:
-            await clearCppBridgeMemoryIncremental()
         case .secureStorage:
             await clearSecureStorageIncremental()
         case .userDefaults:
@@ -499,10 +484,6 @@ class IncrementalCleanupManager {
         MetalMemoryManager.shared.clearMetalMemory()
     }
     
-    private func clearCppBridgeMemoryIncremental() async {
-        // Clear C++ bridge memory incrementally
-        NotificationCenter.default.post(name: .clearCppBridgeMemory, object: nil)
-    }
     
     private func clearSecureStorageIncremental() async {
         // Clear secure storage incrementally (only old cache entries)
