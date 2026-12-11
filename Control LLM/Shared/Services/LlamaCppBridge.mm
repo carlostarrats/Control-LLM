@@ -14,9 +14,10 @@
 // and link against a prebuilt static library (Option A). Otherwise fall back to placeholders.
 
 // Metal shader compilation for first run setup (global variables)
-static bool s_metal_compilation_in_progress = false;
-static bool s_metal_compilation_complete = false;
-static void* s_metal_backend = nullptr;
+// Written by the first-run shader warm-up on a background thread, read by loads.
+static std::atomic<bool> s_metal_compilation_in_progress(false);
+static std::atomic<bool> s_metal_compilation_complete(false);
+static std::atomic<void*> s_metal_backend(nullptr);
 static void bridge_wait_for_metal_compilation(void);
 
 #if __has_include("llama.h")
@@ -249,17 +250,17 @@ void* llm_bridge_load_model(const char* model_path) {
     model_params.use_mmap = true;
     model_params.use_mlock = false;
     
-    // Use Metal if available and pre-compiled
-    if (s_metal_compilation_complete && s_metal_backend) {
-        NSLog(@"LlamaCppBridge: Using pre-compiled Metal backend for model loading");
-        model_params.n_gpu_layers = -1; // Use all GPU layers with Metal
-        
-        // Use the pre-compiled Metal backend
-        NSLog(@"LlamaCppBridge: Using pre-compiled Metal backend (shaders already compiled)");
-    } else {
-        NSLog(@"LlamaCppBridge: Using CPU/Accelerate backend for model loading");
-        model_params.n_gpu_layers = 0; // CPU/Accelerate
-    }
+    // Offload all layers to Metal on device. 999 means "every layer" (llama.cpp's
+    // own default); -1, used before, offloads none. llama.cpp sets up Metal
+    // itself, so this doesn't depend on the first-run shader warm-up having run
+    // in this launch; it only falls back to CPU if that warm-up found no Metal
+    // device. The Simulator stays on CPU.
+#if TARGET_OS_SIMULATOR
+    model_params.n_gpu_layers = 0;
+#else
+    const bool metal_unavailable = s_metal_compilation_complete.load() && s_metal_backend.load() == nullptr;
+    model_params.n_gpu_layers = metal_unavailable ? 0 : 999;
+#endif
     
     NSLog(@"LlamaCppBridge: Attempting to load model with params: mmap=%d, mlock=%d, gpu_layers=%d", 
           model_params.use_mmap, model_params.use_mlock, model_params.n_gpu_layers);
@@ -696,7 +697,7 @@ void llm_bridge_preload_metal_shaders(void) {
     #if __has_include("ggml-metal.h")
     NSLog(@"LlamaCppBridge: About to call ggml_backend_metal_init()...");
     s_metal_backend = (void*)ggml_backend_metal_init();
-    NSLog(@"LlamaCppBridge: ggml_backend_metal_init() returned, result: %p", s_metal_backend);
+    NSLog(@"LlamaCppBridge: ggml_backend_metal_init() returned, result: %p", s_metal_backend.load());
     if (s_metal_backend) {
         NSLog(@"LlamaCppBridge: ✅ Metal shaders compiled successfully");
         
@@ -735,7 +736,7 @@ void llm_bridge_preload_metal_shaders(void) {
 // Wait for Metal compilation to complete (with timeout)
 static void bridge_wait_for_metal_compilation(void) {
     NSLog(@"LlamaCppBridge: Checking Metal compilation status - Complete: %d, In Progress: %d", 
-          s_metal_compilation_complete, s_metal_compilation_in_progress);
+          (int)s_metal_compilation_complete.load(), (int)s_metal_compilation_in_progress.load());
     
     if (s_metal_compilation_complete) {
         NSLog(@"LlamaCppBridge: Metal compilation already complete, returning immediately");

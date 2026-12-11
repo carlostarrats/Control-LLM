@@ -30,7 +30,8 @@ void llm_bridge_generate_stream_block(void* context, const char* model_name, con
 void llm_bridge_cancel_generation(void);
 void llm_bridge_reset_cancellation(void);
 
-// Metal shader compilation for first run setup
+// Warms up Metal shaders during first-run setup. Loads wait for it if it is
+// still running; they offload to Metal whether or not it ran this launch.
 void llm_bridge_preload_metal_shaders(void);
 
 // Apply the model's built-in chat template with multiple messages.
