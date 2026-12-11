@@ -8,6 +8,10 @@ import Foundation
 /// generation can never interleave. Callers get errors thrown back to them;
 /// nothing is swallowed.
 ///
+/// Stopping is scoped: cancelling the Task that called `generateResponse` stops
+/// that answer only. Leaving for the background or changing the model stops
+/// everything, including requests still waiting their turn.
+///
 ///   model:      unloaded → loading → loaded → unloading → unloaded
 ///   generation: idle → loading → generating (→ stopping) → idle
 @MainActor
@@ -19,6 +23,13 @@ final class HybridLLMService: ObservableObject {
         case loading(String)
         case loaded(String)
         case unloading
+    }
+
+    /// How an answer ended, when it ended without an error.
+    enum GenerationOutcome: Equatable {
+        case complete
+        /// The model hit its length limit; the text so far is the answer.
+        case truncated
     }
 
     enum GenerationState: Equatable {
@@ -48,6 +59,10 @@ final class HybridLLMService: ObservableObject {
     private let observesAppEvents: Bool
     private let operationLock = AsyncSemaphore(value: 1)
     private var nextGenerationID: UInt64 = 0
+    /// Bumped when everything is stopped (background, model change). A request
+    /// that was waiting for `operationLock` across a bump gives up instead of
+    /// reloading the model the bump just freed.
+    private var epoch: UInt64 = 0
     private var latency = ResponseLatency()
 
     init(engine: InferenceEngine,
@@ -82,23 +97,18 @@ final class HybridLLMService: ObservableObject {
         }
     }
 
-    func forceUnloadModel() async throws {
-        engine.cancelAllGenerations()
-        await serialized { await self.unloadLocked() }
-    }
-
-    /// The app moved to the background: stop any answer, then free the model's memory.
+    /// The app moved to the background: stop every answer, then free the model's
+    /// memory. Unloads even if the state says nothing is loaded, so the engine
+    /// can never keep a model this service has lost track of.
     func handleEnteredBackground() async {
-        stopGeneration()
-        await serialized {
-            if self.modelState != .unloaded { await self.unloadLocked() }
-        }
+        stopAllGenerations()
+        await serialized { await self.unloadLocked() }
     }
 
     /// The user picked another model, or the selected one was deleted (selection
     /// cleared): stop any answer, then load the new selection or unload.
     func selectedModelDidChange() async {
-        stopGeneration()
+        stopAllGenerations()
         await serialized {
             guard self.selectedModelFilename() != nil else {
                 // Selection cleared (e.g. the selected model was deleted).
@@ -122,7 +132,10 @@ final class HybridLLMService: ObservableObject {
             try await engine.load(filename)
             modelState = .loaded(filename)
         } catch {
-            // The engine frees the previous model before loading, so nothing is loaded now.
+            // The engine may have failed before freeing the previous model (file
+            // missing, validation failed), so free it now: the state must say
+            // .unloaded only when the engine really holds nothing.
+            await engine.unload()
             modelState = .unloaded
             throw error
         }
@@ -138,66 +151,73 @@ final class HybridLLMService: ObservableObject {
     // MARK: - Generation
 
     /// Streams an answer to `onToken` in order, loading the selected model first
-    /// if needed. Throws `CancellationError` if the calling task is cancelled
-    /// (Stop), and every engine error otherwise.
+    /// if needed. Returns `.truncated` if the model hit its length limit (the
+    /// streamed text is still the answer). Throws `CancellationError` if the
+    /// calling task is cancelled (Stop) or everything was stopped, and every
+    /// other engine error.
+    @discardableResult
     func generateResponse(
         userText: String,
-        history: [ChatMessage]? = nil,
-        useRawPrompt: Bool = false,
         maxTokens: Int = 2048,
         onToken: @escaping (String) async -> Void
-    ) async throws {
-        try await serialized {
+    ) async throws -> GenerationOutcome {
+        let epochAtCall = epoch
+        return try await serialized {
             nextGenerationID += 1
             let id = nextGenerationID
             defer { generationState = .idle }
 
+            // Background or a model change happened while this waited its turn.
+            guard epoch == epochAtCall else { throw CancellationError() }
             try Task.checkCancellation()
             generationState = .loading(id)
-            try await ensureSelectedModelLoaded()
-            // Stop during the load: don't start generating once it finishes.
-            try Task.checkCancellation()
-            if generationState == .stopping(id) { throw CancellationError() }
 
-            generationState = .generating(id)
-            ShortcutsIntegrationHelper.shared.donateMessageSent(message: userText)
-
-            let started = Date()
-            let request: GenerationRequest = useRawPrompt ? .raw(userText) : .chat(user: userText, history: history)
-            for try await piece in engine.generate(request, maxTokens: maxTokens) {
+            return try await withTaskCancellationHandler {
+                try await ensureSelectedModelLoaded()
+                // Stopped during the load: don't start generating once it finishes.
                 try Task.checkCancellation()
-                await onToken(piece)
+                if generationState == .stopping(id) || epoch != epochAtCall { throw CancellationError() }
+
+                generationState = .generating(id)
+                ShortcutsIntegrationHelper.shared.donateMessageSent(message: userText)
+
+                let started = Date()
+                var outcome = GenerationOutcome.complete
+                do {
+                    for try await piece in engine.generate(userText, maxTokens: maxTokens) {
+                        try Task.checkCancellation()
+                        await onToken(piece)
+                    }
+                } catch LLMServiceError.tokenLimitReached {
+                    outcome = .truncated
+                }
+                try Task.checkCancellation()
+                recordLatency(Date().timeIntervalSince(started))
+                return outcome
+            } onCancel: {
+                Task { @MainActor in self.markStopping(id) }
             }
-            try Task.checkCancellation()
-            recordLatency(Date().timeIntervalSince(started))
         }
     }
 
-    /// Collects a whole answer (PDF chunks, Shortcuts).
-    func generateResponseSync(
-        userText: String,
-        history: [ChatMessage]? = nil,
-        useRawPrompt: Bool = false,
-        maxTokens: Int = 2048
-    ) async throws -> String {
-        var result = ""
-        try await generateResponse(userText: userText, history: history, useRawPrompt: useRawPrompt, maxTokens: maxTokens) { piece in
-            result += piece
-        }
-        return result
-    }
-
-    /// Stops the current answer, including one still waiting for its model to
-    /// load. `generateResponse` then throws `CancellationError`. The engine may
+    /// Stops every answer, including ones still loading or waiting their turn.
+    /// Their `generateResponse` calls throw `CancellationError`. The engine may
     /// need a moment to notice; its queue finishes that work before running
-    /// anything else, so a new request can never overlap the stopped one.
-    func stopGeneration() {
+    /// anything else, so a new request can never overlap a stopped one.
+    private func stopAllGenerations() {
+        epoch += 1
         engine.cancelAllGenerations()
         switch generationState {
         case .loading(let id), .generating(let id):
             generationState = .stopping(id)
         case .idle, .stopping:
             break
+        }
+    }
+
+    private func markStopping(_ id: UInt64) {
+        if generationState == .loading(id) || generationState == .generating(id) {
+            generationState = .stopping(id)
         }
     }
 

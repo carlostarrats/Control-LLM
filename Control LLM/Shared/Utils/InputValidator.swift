@@ -14,7 +14,6 @@ class InputValidator {
     
     private static let maxInputLength = 50000 // 50KB max input
     private static let maxPromptLength = 16000 // 16KB max prompt
-    private static let maxHistoryLength = 100000 // 100KB max history
     
     // MARK: - Dangerous Patterns
     
@@ -259,22 +258,6 @@ class InputValidator {
         }
     }
     
-    /// Validates conversation history
-    /// - Parameter history: Array of chat messages
-    /// - Throws: ValidationError if history is invalid
-    static func validateHistory(_ history: [ChatMessage]) throws {
-        let totalLength = history.reduce(0) { $0 + $1.content.count }
-        
-        guard totalLength <= maxHistoryLength else {
-            throw ValidationError.historyTooLong(maxLength: maxHistoryLength, actualLength: totalLength)
-        }
-        
-        // Validate each message
-        for message in history {
-            _ = try validateAndSanitizeInput(message.content)
-        }
-    }
-    
     // MARK: - Sanitization
     
     /// Sanitizes input by removing dangerous patterns
@@ -498,7 +481,6 @@ enum ValidationError: Error, LocalizedError {
     case inputTooShort
     case emptyPrompt
     case promptTooLong(maxLength: Int, actualLength: Int)
-    case historyTooLong(maxLength: Int, actualLength: Int)
     case promptInjectionDetected
     case inputBecameEmptyAfterSanitization
     case excessiveRepetition
@@ -516,8 +498,6 @@ enum ValidationError: Error, LocalizedError {
             return "Prompt cannot be empty"
         case .promptTooLong(let maxLength, let actualLength):
             return "Prompt too long (\(actualLength) characters). Maximum allowed: \(maxLength) characters"
-        case .historyTooLong(let maxLength, let actualLength):
-            return "Conversation history too long (\(actualLength) characters). Maximum allowed: \(maxLength) characters"
         case .promptInjectionDetected:
             return "Potentially malicious input detected. Please rephrase your message."
         case .inputBecameEmptyAfterSanitization:

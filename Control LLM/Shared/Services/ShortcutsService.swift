@@ -208,14 +208,13 @@ class ShortcutsService: NSObject {
             // Use the existing HybridLLMService for consistency
             try await HybridLLMService.shared.loadSelectedModel()
             
+            // No history for Shortcuts (prevents data leaking between requests).
+            // An answer cut off at the length limit is still returned: the
+            // text so far is the answer.
             var response = ""
-            try await HybridLLMService.shared.generateResponse(
-                userText: message,
-                history: nil, // No history for Shortcuts to prevent data leakage
-                onToken: { partialResponse in
-                    response += partialResponse
-                }
-            )
+            try await HybridLLMService.shared.generateResponse(userText: message) { partialResponse in
+                response += partialResponse
+            }
             
             return response
         } catch {

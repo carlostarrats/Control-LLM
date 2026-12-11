@@ -63,7 +63,7 @@ final class FakeEngine: InferenceEngine, @unchecked Sendable {
         record("unload")
     }
 
-    func generate(_ request: GenerationRequest, maxTokens: Int) -> AsyncThrowingStream<String, Error> {
+    func generate(_ userText: String, maxTokens: Int) -> AsyncThrowingStream<String, Error> {
         record("generate")
         return AsyncThrowingStream { c in
             c.onTermination = { [weak self] termination in
@@ -128,16 +128,33 @@ struct HybridLLMServiceTests {
         let engine = FakeEngine()
         engine.script = { c in
             c.yield("partial")
+            c.finish(throwing: LLMServiceError.outOfMemory)
+        }
+        let service = makeService(engine, Selection())
+
+        var received = ""
+        await #expect(throws: LLMServiceError.outOfMemory) {
+            try await service.generateResponse(userText: "hi") { received += $0 }
+        }
+        #expect(received == "partial")
+        #expect(service.generationState == .idle)
+    }
+
+    @Test func lengthLimitEndsTheAnswerWithoutAnError() async throws {
+        let engine = FakeEngine()
+        engine.script = { c in
+            c.yield("partial")
             c.finish(throwing: LLMServiceError.tokenLimitReached)
         }
         let service = makeService(engine, Selection())
 
         var received = ""
-        await #expect(throws: LLMServiceError.tokenLimitReached) {
-            try await service.generateResponse(userText: "hi") { received += $0 }
-        }
+        let outcome = try await service.generateResponse(userText: "hi") { received += $0 }
+        #expect(outcome == .truncated)
         #expect(received == "partial")
-        #expect(service.generationState == .idle)
+        #expect(try await service.generateResponse(userText: "hi") { _ in } == .truncated)
+        engine.script = { c in c.finish() }
+        #expect(try await service.generateResponse(userText: "hi") { _ in } == .complete)
     }
 
     @Test func noSelectedModelIsAnError() async {
@@ -160,6 +177,23 @@ struct HybridLLMServiceTests {
         }
         #expect(service.modelState == .unloaded)
         #expect(!engine.events.contains("generate"))
+    }
+
+    @Test func failedSwitchFreesTheOldModel() async throws {
+        // The engine can fail before freeing the previous model (file missing,
+        // validation failed). The service must not then claim nothing is loaded
+        // while the engine still holds it.
+        let engine = FakeEngine()
+        let selection = Selection()
+        let service = makeService(engine, selection)
+        try await service.loadSelectedModel()
+
+        selection.filename = "model-b"
+        engine.loadError = LLMServiceError.modelFileNotFound
+        await #expect(throws: LLMServiceError.modelFileNotFound) { try await service.loadSelectedModel() }
+
+        #expect(service.modelState == .unloaded)
+        #expect(engine.events == ["load model-a", "load model-b", "unload"])
     }
 
     @Test func loadsOncePerModelAndReloadsOnSwitch() async throws {
@@ -185,8 +219,8 @@ struct HybridLLMServiceTests {
         let task = Task { try await service.generateResponse(userText: "hi") { _ in } }
         await waitUntil("loading") { if case .loading = service.generationState { return true }; return false }
 
-        service.stopGeneration()
-        if case .stopping = service.generationState {} else { Issue.record("expected stopping, got \(service.generationState)") }
+        task.cancel()
+        await waitUntil("stopping") { if case .stopping = service.generationState { return true }; return false }
         await gate.open()
 
         await #expect(throws: CancellationError.self) { try await task.value }
@@ -231,7 +265,7 @@ struct HybridLLMServiceTests {
         #expect(!engine.events.contains("load model-b"), "switch must not overlap the generation")
 
         engine.held?.finish()
-        try await generation.value
+        _ = try await generation.value
         try await switchModel.value
 
         let events = engine.events
@@ -256,6 +290,51 @@ struct HybridLLMServiceTests {
         await service.selectedModelDidChange()
         #expect(service.modelState == .unloaded)
         #expect(engine.events.filter { $0.hasPrefix("load") || $0 == "unload" } == ["load model-a", "load model-b", "unload"])
+    }
+
+    @Test func stopReachesOnlyTheCallersOwnRequest() async throws {
+        let engine = FakeEngine()
+        engine.script = { [engine] c in
+            engine.hold(c)
+            c.yield("a")
+        }
+        let service = makeService(engine, Selection())
+
+        var received = ""
+        let running = Task { try await service.generateResponse(userText: "one") { received += $0 } }
+        await waitUntil("first token") { received == "a" }
+        let queued = Task { try await service.generateResponse(userText: "two") { _ in } }
+        try await Task.sleep(nanoseconds: 20_000_000)
+
+        queued.cancel()
+        try await Task.sleep(nanoseconds: 20_000_000)
+        engine.held?.yield("b")
+        engine.held?.finish()
+
+        #expect(try await running.value == .complete)
+        #expect(received == "ab")
+        await #expect(throws: CancellationError.self) { try await queued.value }
+        #expect(!engine.events.contains("cancelAll"))
+        #expect(engine.events.filter { $0 == "generate" }.count == 1)
+    }
+
+    @Test func requestWaitingItsTurnGivesUpWhenTheAppIsBackgrounded() async throws {
+        let engine = FakeEngine()
+        engine.script = { [engine] c in engine.hold(c) }
+        let service = makeService(engine, Selection())
+
+        let running = Task { try await service.generateResponse(userText: "one") { _ in } }
+        await waitUntil("generating") { if case .generating = service.generationState { return true }; return false }
+        let queued = Task { try await service.generateResponse(userText: "two") { _ in } }
+        try await Task.sleep(nanoseconds: 20_000_000)
+
+        await service.handleEnteredBackground()
+
+        await #expect(throws: CancellationError.self) { try await running.value }
+        await #expect(throws: CancellationError.self) { try await queued.value }
+        #expect(engine.events.filter { $0 == "generate" }.count == 1)
+        #expect(engine.events.last == "unload", "nothing may reload the model after the background unload")
+        #expect(service.modelState == .unloaded)
     }
 
     @Test func enteringBackgroundStopsThenUnloads() async throws {
@@ -331,22 +410,67 @@ struct ChatSessionViewModelTests {
         #expect(chat.errorMessage == nil, "stopping is not an error")
     }
 
-    @Test func resetIgnoresTheAbandonedRun() async {
+    @Test func lengthLimitKeepsTheAnswerAndExplains() async {
         let engine = FakeEngine()
-        engine.script = { [engine] c in
-            engine.hold(c)
-            c.yield("old")
+        engine.script = { c in
+            c.yield("partial")
+            c.finish(throwing: LLMServiceError.tokenLimitReached)
         }
         let chat = ChatSessionViewModel(service: makeService(engine, Selection()))
 
-        chat.send("first")
-        await waitUntil("first token") { chat.answer == "old" }
+        chat.send("hello")
+        await waitUntil("idle") { chat.phase == .idle }
 
+        #expect(chat.answer == "partial")
+        #expect(chat.errorMessage == LLMServiceError.tokenLimitReached.errorDescription)
+    }
+
+    @Test func stopDuringALoadThatFailsShowsNoError() async {
+        let engine = FakeEngine()
+        let gate = Gate()
+        engine.loadGate = gate
+        engine.loadError = LLMServiceError.modelLoadFailed
+        let service = makeService(engine, Selection())
+        let chat = ChatSessionViewModel(service: service)
+
+        chat.send("hello")
+        await waitUntil("loading") { if case .loading = service.generationState { return true }; return false }
+        chat.stop()
+        await gate.open()
+        await waitUntil("idle") { chat.phase == .idle }
+
+        #expect(chat.errorMessage == nil)
+    }
+
+    @Test func resetIgnoresTheAbandonedRun() async {
+        // The abandoned run finishes only after the next one has started; its
+        // completion must not touch the new run's state.
+        let engine = FakeEngine()
+        let gate = Gate()
+        engine.loadGate = gate
+        engine.script = { [engine] c in
+            engine.hold(c)
+            c.yield("new")
+        }
+        let service = makeService(engine, Selection())
+        let chat = ChatSessionViewModel(service: service)
+
+        chat.send("first")
+        await waitUntil("loading") { if case .loading = service.generationState { return true }; return false }
         chat.reset()
         #expect(chat.phase == .idle)
-        engine.held?.yield(" late")
-        try? await Task.sleep(nanoseconds: 50_000_000)
-        #expect(chat.answer == "")
         #expect(chat.question == "")
+
+        chat.send("second")
+        await gate.open()
+        await waitUntil("second answer") { chat.answer == "new" }
+        try? await Task.sleep(nanoseconds: 50_000_000)
+
+        #expect(chat.phase == .generating, "the abandoned run must not end the new one")
+        #expect(chat.question == "second")
+        #expect(chat.errorMessage == nil)
+
+        chat.stop()
+        await waitUntil("idle") { chat.phase == .idle }
     }
 }

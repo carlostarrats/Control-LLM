@@ -7,7 +7,8 @@
 //  idle → generating → (stopping →) idle. Send is only accepted when idle, so
 //  a new answer never starts while the previous one is still winding down.
 //  Each send gets a run number; tokens and completions from an older run (one
-//  that was reset away) are ignored.
+//  that was reset away) are ignored. Stop cancels this screen's own request
+//  only, so it never stops someone else's (a Shortcuts request, for example).
 //
 
 import Foundation
@@ -61,21 +62,26 @@ final class ChatSessionViewModel: ObservableObject {
 
         let service = self.service
         generationTask = Task { [weak self] in
-            var failure: Error?
+            var notice: String?
             do {
-                try await service.generateResponse(userText: trimmed, history: nil) { token in
+                let outcome = try await service.generateResponse(userText: trimmed) { token in
                     await MainActor.run {
                         guard let self, self.run == thisRun else { return }
                         self.answer += token
                     }
                 }
+                if outcome == .truncated {
+                    notice = LLMServiceError.tokenLimitReached.localizedDescription
+                }
             } catch is CancellationError {
                 // Stopped: keep whatever streamed so far.
             } catch {
-                failure = error
+                // After Stop, a failure (say, a load that was already under way
+                // and then failed) is not news to the user.
+                if !Task.isCancelled { notice = error.localizedDescription }
             }
             guard let self, self.run == thisRun else { return }
-            if let failure { self.errorMessage = failure.localizedDescription }
+            if self.phase != .stopping { self.errorMessage = notice }
             self.phase = .idle
             self.generationTask = nil
         }
@@ -85,14 +91,12 @@ final class ChatSessionViewModel: ObservableObject {
         guard phase == .generating else { return }
         phase = .stopping
         generationTask?.cancel()
-        service.stopGeneration()
     }
 
     /// Clears the screen and abandons the current answer, if any.
     func reset() {
         if phase != .idle {
             generationTask?.cancel()
-            service.stopGeneration()
         }
         run += 1
         generationTask = nil

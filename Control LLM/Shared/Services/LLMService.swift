@@ -1,12 +1,5 @@
 import Foundation
 
-/// What to generate from: a chat turn (rendered through the model's chat
-/// template) or a prompt passed to the model as-is.
-enum GenerationRequest: Equatable {
-    case chat(user: String, history: [ChatMessage]?)
-    case raw(String)
-}
-
 /// The engine as `HybridLLMService` sees it. `LLMService` is the real one;
 /// tests substitute a fake so the state machine can be tested without a model.
 protocol InferenceEngine: AnyObject, Sendable {
@@ -14,9 +7,10 @@ protocol InferenceEngine: AnyObject, Sendable {
     func load(_ filename: String) async throws
     /// Frees the loaded model, if any.
     func unload() async
-    /// Streams the answer in order. Cancelling the consuming task (or dropping the
-    /// stream) cancels the generation.
-    func generate(_ request: GenerationRequest, maxTokens: Int) -> AsyncThrowingStream<String, Error>
+    /// Streams the answer to `userText` (rendered through the model's chat
+    /// template) in order. Cancelling the consuming task (or dropping the stream)
+    /// cancels this generation only.
+    func generate(_ userText: String, maxTokens: Int) -> AsyncThrowingStream<String, Error>
     /// Cancels the running generation and any that are queued.
     func cancelAllGenerations()
 }
@@ -92,6 +86,52 @@ enum BridgeMarker: String {
     }
 }
 
+/// Bookkeeping for which generations exist, which are cancelled and which one
+/// is running on the bridge. Not thread-safe: `LLMService` guards it with a lock.
+/// Separate from the service so the rules can be tested without a model.
+struct GenerationRegistry {
+    private var nextID: UInt64 = 0
+    private var live: Set<UInt64> = []
+    private var cancelled: Set<UInt64> = []
+    private(set) var running: UInt64?
+
+    mutating func register() -> UInt64 {
+        nextID += 1
+        live.insert(nextID)
+        return nextID
+    }
+
+    /// Marks `id` cancelled. Returns true if it is the one running on the bridge,
+    /// so the caller must signal the bridge to stop.
+    mutating func cancel(_ id: UInt64) -> Bool {
+        guard live.contains(id) else { return false }
+        cancelled.insert(id)
+        return running == id
+    }
+
+    /// Cancels every live generation. Returns true if one is running on the bridge.
+    mutating func cancelAll() -> Bool {
+        cancelled.formUnion(live)
+        return running != nil
+    }
+
+    /// Marks `id` as running, unless it was cancelled while queued (returns false).
+    mutating func start(_ id: UInt64) -> Bool {
+        guard !cancelled.contains(id) else { return false }
+        running = id
+        return true
+    }
+
+    /// Forgets `id` and reports whether it was cancelled.
+    mutating func finish(_ id: UInt64) -> Bool {
+        let wasCancelled = cancelled.contains(id)
+        live.remove(id)
+        cancelled.remove(id)
+        if running == id { running = nil }
+        return wasCancelled
+    }
+}
+
 /// Sole owner of the llama.cpp model and context.
 ///
 /// Every bridge call that touches them (load, free, tokenize, template,
@@ -114,10 +154,7 @@ final class LLMService: InferenceEngine, @unchecked Sendable {
 
     // Guarded by cancelLock.
     private let cancelLock = NSLock()
-    private var nextGenerationID: UInt64 = 0
-    private var liveGenerations: Set<UInt64> = []
-    private var cancelledGenerations: Set<UInt64> = []
-    private var runningGeneration: UInt64?
+    private var registry = GenerationRegistry()
 
     private init() {}
 
@@ -181,39 +218,28 @@ final class LLMService: InferenceEngine, @unchecked Sendable {
 
     // MARK: - Generation
 
-    func generate(_ request: GenerationRequest, maxTokens: Int) -> AsyncThrowingStream<String, Error> {
-        let id = registerGeneration()
+    func generate(_ userText: String, maxTokens: Int) -> AsyncThrowingStream<String, Error> {
+        let id = cancelLock.withLock { registry.register() }
         return AsyncThrowingStream { continuation in
             continuation.onTermination = { [weak self] termination in
                 if case .cancelled = termination { self?.cancelGeneration(id) }
             }
             engineQueue.async {
-                self.runGeneration(id: id, request: request, maxTokens: maxTokens, continuation: continuation)
+                self.runGeneration(id: id, userText: userText, maxTokens: maxTokens, continuation: continuation)
             }
         }
     }
 
     func cancelAllGenerations() {
-        cancelLock.lock()
-        defer { cancelLock.unlock() }
-        cancelledGenerations.formUnion(liveGenerations)
-        if runningGeneration != nil { llm_bridge_cancel_generation() }
+        cancelLock.withLock {
+            if registry.cancelAll() { llm_bridge_cancel_generation() }
+        }
     }
 
     private func cancelGeneration(_ id: UInt64) {
-        cancelLock.lock()
-        defer { cancelLock.unlock() }
-        guard liveGenerations.contains(id) else { return }
-        cancelledGenerations.insert(id)
-        if runningGeneration == id { llm_bridge_cancel_generation() }
-    }
-
-    private func registerGeneration() -> UInt64 {
-        cancelLock.lock()
-        defer { cancelLock.unlock() }
-        nextGenerationID += 1
-        liveGenerations.insert(nextGenerationID)
-        return nextGenerationID
+        cancelLock.withLock {
+            if registry.cancel(id) { llm_bridge_cancel_generation() }
+        }
     }
 
     /// Marks `id` as running and clears the bridge's cancel flag, unless `id`
@@ -221,26 +247,19 @@ final class LLMService: InferenceEngine, @unchecked Sendable {
     /// either lands before this (and the run is skipped) or after it (and the
     /// bridge sees the flag).
     private func startRunning(_ id: UInt64) -> Bool {
-        cancelLock.lock()
-        defer { cancelLock.unlock() }
-        guard !cancelledGenerations.contains(id) else { return false }
-        runningGeneration = id
-        llm_bridge_reset_cancellation()
-        return true
+        cancelLock.withLock {
+            guard registry.start(id) else { return false }
+            llm_bridge_reset_cancellation()
+            return true
+        }
     }
 
     /// Forgets `id` and reports whether it was cancelled.
     private func finishGeneration(_ id: UInt64) -> Bool {
-        cancelLock.lock()
-        defer { cancelLock.unlock() }
-        let wasCancelled = cancelledGenerations.contains(id)
-        liveGenerations.remove(id)
-        cancelledGenerations.remove(id)
-        if runningGeneration == id { runningGeneration = nil }
-        return wasCancelled
+        cancelLock.withLock { registry.finish(id) }
     }
 
-    private func runGeneration(id: UInt64, request: GenerationRequest, maxTokens: Int,
+    private func runGeneration(id: UInt64, userText: String, maxTokens: Int,
                                continuation: AsyncThrowingStream<String, Error>.Continuation) {
         dispatchPrecondition(condition: .onQueue(engineQueue))
 
@@ -256,7 +275,7 @@ final class LLMService: InferenceEngine, @unchecked Sendable {
             guard let context = llamaContext, let filename = loadedFilename else {
                 throw LLMServiceError.modelNotLoaded
             }
-            let prompt = try renderPrompt(request, filename: filename)
+            let prompt = try renderPrompt(userText, filename: filename)
             let promptTokens = Int(prompt.withCString { llm_bridge_count_tokens(context, $0) })
             let budget = try GenerationBudget.maxNewTokens(
                 contextSize: Int(llm_bridge_get_context_size(context)),
@@ -302,25 +321,17 @@ final class LLMService: InferenceEngine, @unchecked Sendable {
 
     // MARK: - Prompt building (engine queue)
 
-    private func renderPrompt(_ request: GenerationRequest, filename: String) throws -> String {
-        switch request {
-        case .raw(let text):
-            let prompt = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !prompt.isEmpty else { throw LLMServiceError.emptyPrompt }
-            return prompt
-        case .chat(let user, let history):
-            let processed: String
-            do {
-                processed = try InputValidator.validateAndSanitizeInput(user)
-                if let history { try InputValidator.validateHistory(history) }
-            } catch let error as ValidationError {
-                throw LLMServiceError.invalidInput(error.localizedDescription)
-            }
-            return try buildChatPrompt(userText: processed, history: history, filename: filename)
+    private func renderPrompt(_ userText: String, filename: String) throws -> String {
+        let processed: String
+        do {
+            processed = try InputValidator.validateAndSanitizeInput(userText)
+        } catch let error as ValidationError {
+            throw LLMServiceError.invalidInput(error.localizedDescription)
         }
+        return try buildChatPrompt(userText: processed, filename: filename)
     }
 
-    private func buildChatPrompt(userText: String, history: [ChatMessage]?, filename: String) throws -> String {
+    private func buildChatPrompt(userText: String, filename: String) throws -> String {
         let isQwen3 = filename.lowercased().contains("qwen3")
         // Qwen3 thinking is off by default; "enable_thinking=False" in the text is stripped.
         let userText = isQwen3
@@ -332,22 +343,16 @@ final class LLMService: InferenceEngine, @unchecked Sendable {
             systemPrompt += "\n\nIMPORTANT: Use enable_thinking=False. Do not use <think> tags or internal reasoning. Respond directly and concisely."
         }
 
-        let prompt = try applyChatTemplate(userText: userText, history: history, systemPrompt: systemPrompt)
+        let prompt = try applyChatTemplate(userText: userText, systemPrompt: systemPrompt)
         // What Qwen3's own template emits for enable_thinking=False: an empty think block.
         return isQwen3 ? prompt + "<think>\n\n</think>\n\n" : prompt
     }
 
-    private func applyChatTemplate(userText: String, history: [ChatMessage]?, systemPrompt: String) throws -> String {
+    private func applyChatTemplate(userText: String, systemPrompt: String) throws -> String {
         guard !userText.isEmpty else { throw LLMServiceError.emptyPrompt }
 
-        var roles = ["system"]
-        var contents = [systemPrompt]
-        for message in history ?? [] {
-            roles.append(message.isUser ? "user" : "assistant")
-            contents.append(message.content)
-        }
-        roles.append("user")
-        contents.append(userText)
+        let roles = ["system", "user"]
+        let contents = [systemPrompt, userText]
 
         let sanitized = contents.map { content -> String in
             let cleaned = content
