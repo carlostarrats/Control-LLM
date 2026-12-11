@@ -79,7 +79,7 @@ struct Control_LLMApp: App {
             case .inactive, .background:
                 NSLog("App is inactive or in background - cleaning up model state.")
                 Task {
-                    await HybridLLMService.shared.ensureModelStateIsClean()
+                    await HybridLLMService.shared.handleEnteredBackground()
                 }
             @unknown default:
                 NSLog("Unknown scene phase")

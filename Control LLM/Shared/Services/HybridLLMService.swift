@@ -1,66 +1,143 @@
 import Foundation
 
+/// The app's single entry point to the model: loading, generating, stopping.
+///
+/// Owns the model and generation state machines on the main actor. Every
+/// operation that touches the engine (load, generate, unload) runs one at a
+/// time through `operationLock`, so a model switch, a background unload and a
+/// generation can never interleave. Callers get errors thrown back to them;
+/// nothing is swallowed.
+///
+///   model:      unloaded → loading → loaded → unloading → unloaded
+///   generation: idle → loading → generating (→ stopping) → idle
 @MainActor
 final class HybridLLMService: ObservableObject {
-    static let shared = HybridLLMService()
-    
-    @Published var isModelLoaded = false
-    @Published var currentModelFilename: String?
-    
-    private let llamaCppService = LLMService.shared
-    
-    // Add cancellation support
-    private var currentGenerationTask: Task<Void, Error>?
-    
-    // CRITICAL FIX: Add async-safe semaphore to prevent concurrent access to generateResponse
-    private let serviceSemaphore = AsyncSemaphore(value: 1)
-    
-    private init() {}
-    
-    // MARK: - Model Loading
-    
+    static let shared = HybridLLMService(engine: LLMService.shared, observesAppEvents: true)
+
+    enum ModelState: Equatable {
+        case unloaded
+        case loading(String)
+        case loaded(String)
+        case unloading
+    }
+
+    enum GenerationState: Equatable {
+        case idle
+        case loading(UInt64)
+        case generating(UInt64)
+        case stopping(UInt64)
+    }
+
+    @Published private(set) var modelState: ModelState = .unloaded
+    @Published private(set) var generationState: GenerationState = .idle
+    /// Average wall-clock time of completed answers, persisted across launches.
+    @Published private(set) var averageResponseDuration: TimeInterval = 0
+
+    var isModelLoaded: Bool {
+        if case .loaded = modelState { return true }
+        return false
+    }
+
+    var currentModelFilename: String? {
+        if case .loaded(let filename) = modelState { return filename }
+        return nil
+    }
+
+    private let engine: InferenceEngine
+    private let selectedModelFilename: @MainActor () -> String?
+    private let observesAppEvents: Bool
+    private let operationLock = AsyncSemaphore(value: 1)
+    private var nextGenerationID: UInt64 = 0
+    private var latency = ResponseLatency()
+
+    init(engine: InferenceEngine,
+         selectedModelFilename: @escaping @MainActor () -> String? = { ModelManager.shared.getSelectedModelFilename() },
+         observesAppEvents: Bool = false) {
+        self.engine = engine
+        self.selectedModelFilename = selectedModelFilename
+        self.observesAppEvents = observesAppEvents
+        guard observesAppEvents else { return }
+
+        latency = ResponseLatency.load()
+        averageResponseDuration = latency.average
+        NotificationCenter.default.addObserver(forName: .modelDidChange, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in await self?.selectedModelDidChange() }
+        }
+    }
+
+    // MARK: - Model
+
+    /// Loads the selected model if it is not already loaded.
     func loadSelectedModel() async throws {
-        guard let modelFilename = ModelManager.shared.getSelectedModelFilename() else {
-            throw HybridLLMError.noModelSelected
-        }
-        
-        // RACE CONDITION FIX: Check if this exact model is already loaded
-        if isModelLoaded && currentModelFilename == modelFilename {
-            return
-        }
-        
-        try await llamaCppService.loadModel(modelFilename)
-        
-        // Update state
-        await MainActor.run {
-            self.currentModelFilename = modelFilename
-            self.isModelLoaded = true
-        }
-        
+        try await serialized { try await self.ensureSelectedModelLoaded() }
     }
-    
+
+    /// Loads the selected model ahead of the first message (launch, model switch).
+    /// A failure here is only logged: the next send retries the load and reports it.
+    func preloadSelectedModel() async {
+        do {
+            try await loadSelectedModel()
+        } catch {
+            SecureLogger.log("HybridLLMService: preload failed: \(error.localizedDescription)")
+        }
+    }
+
     func forceUnloadModel() async throws {
-        
-        // PERFORMANCE FIX: Cancel any ongoing generation before unloading
-        currentGenerationTask?.cancel()
-        currentGenerationTask = nil
-        
-        try await llamaCppService.forceUnloadModel()
-        
-        await MainActor.run {
-            self.currentModelFilename = nil
-            self.isModelLoaded = false
+        engine.cancelAllGenerations()
+        await serialized { await self.unloadLocked() }
+    }
+
+    /// The app moved to the background: stop any answer, then free the model's memory.
+    func handleEnteredBackground() async {
+        stopGeneration()
+        await serialized {
+            if self.modelState != .unloaded { await self.unloadLocked() }
         }
     }
-    
-    // PERFORMANCE FIX: Add proper cleanup method
-    func cleanup() {
-        currentGenerationTask?.cancel()
-        currentGenerationTask = nil
+
+    private func selectedModelDidChange() async {
+        stopGeneration()
+        await serialized {
+            guard self.selectedModelFilename() != nil else {
+                // Selection cleared (e.g. the selected model was deleted).
+                await self.unloadLocked()
+                return
+            }
+            do {
+                try await self.ensureSelectedModelLoaded()
+            } catch {
+                SecureLogger.log("HybridLLMService: loading the newly selected model failed: \(error.localizedDescription)")
+            }
+        }
     }
-    
-    // MARK: - Text Generation
-    
+
+    /// Caller holds `operationLock`.
+    private func ensureSelectedModelLoaded() async throws {
+        guard let filename = selectedModelFilename() else { throw HybridLLMError.noModelSelected }
+        if modelState == .loaded(filename) { return }
+        modelState = .loading(filename)
+        do {
+            try await engine.load(filename)
+            modelState = .loaded(filename)
+        } catch {
+            // The engine frees the previous model before loading, so nothing is loaded now.
+            modelState = .unloaded
+            throw error
+        }
+    }
+
+    /// Caller holds `operationLock`.
+    private func unloadLocked() async {
+        modelState = .unloading
+        await engine.unload()
+        modelState = .unloaded
+    }
+
+    // MARK: - Generation
+
+    /// Streams an answer to `onToken` in order, loading the selected model first
+    /// if needed. Throws `CancellationError` if the calling task is cancelled
+    /// (Stop), and every engine error otherwise.
     func generateResponse(
         userText: String,
         history: [ChatMessage]? = nil,
@@ -68,185 +145,114 @@ final class HybridLLMService: ObservableObject {
         maxTokens: Int = 2048,
         onToken: @escaping (String) async -> Void
     ) async throws {
-        // CRITICAL FIX: Use async semaphore to prevent concurrent access
-        await serviceSemaphore.wait()
-        
-        do {
-            guard isModelLoaded else {
-                throw HybridLLMError.modelNotLoaded
-            }
+        try await serialized {
+            nextGenerationID += 1
+            let id = nextGenerationID
+            defer { generationState = .idle }
 
-        // Cancel any existing generation task
-        currentGenerationTask?.cancel()
-        
-        // DEBUG: Log the useRawPrompt parameter
-        
-        // Create new cancellable task for generation
-        currentGenerationTask = Task { [weak self, useRawPrompt] in
-            guard let self = self else { return }
-            
-            // Donate the user's prompt to Shortcuts
+            try Task.checkCancellation()
+            generationState = .loading(id)
+            try await ensureSelectedModelLoaded()
+            // Stop during the load: don't start generating once it finishes.
+            try Task.checkCancellation()
+            if generationState == .stopping(id) { throw CancellationError() }
+
+            generationState = .generating(id)
             ShortcutsIntegrationHelper.shared.donateMessageSent(message: userText)
-            
-            
-            do {
-                if useRawPrompt {
-                    try await llamaCppService.chatRaw(
-                        prompt: userText,
-                        maxTokens: maxTokens,
-                        onToken: { partialResponse in
-                            if Task.isCancelled { return }
-                            await onToken(partialResponse)
-                        }
-                    )
-                } else {
-                    try await llamaCppService.chat(
-                        user: userText,
-                        history: history,
-                        maxTokens: maxTokens,
-                        onToken: { partialResponse in
-                            if Task.isCancelled { return }
-                            await onToken(partialResponse)
-                        }
-                    )
-                }
-            } catch {
-                // Only log error if not cancelled
-                if !Task.isCancelled {
-                    throw error
-                }
+
+            let started = Date()
+            let request: GenerationRequest = useRawPrompt ? .raw(userText) : .chat(user: userText, history: history)
+            for try await piece in engine.generate(request, maxTokens: maxTokens) {
+                try Task.checkCancellation()
+                await onToken(piece)
             }
-        }
-        
-        // Wait for the task to complete or be cancelled
-        _ = try? await currentGenerationTask?.value
-        
-        // Signal semaphore after successful completion
-        await serviceSemaphore.signal()
-        
-    } catch {
-        // Signal semaphore before re-throwing the error
-        await serviceSemaphore.signal()
-        throw error
-    }
-    }
-    
-    // CRITICAL FIX: Add function to ensure model state is clean on app state change
-    func ensureModelStateIsClean() async {
-        if isModelLoaded {
-            do {
-                try await forceUnloadModel()
-            } catch {
-                NSLog("HybridLLMService: Failed to force unload model on cleanup: \(error.localizedDescription)")
-            }
+            try Task.checkCancellation()
+            recordLatency(Date().timeIntervalSince(started))
         }
     }
-    
-    // MARK: - Non-streaming Generation (for PDF processing)
-    
+
+    /// Collects a whole answer (PDF chunks, Shortcuts).
     func generateResponseSync(
         userText: String,
         history: [ChatMessage]? = nil,
         useRawPrompt: Bool = false,
         maxTokens: Int = 2048
     ) async throws -> String {
-        // CRITICAL FIX: Use async semaphore to prevent concurrent access
-        await serviceSemaphore.wait()
-        
+        var result = ""
+        try await generateResponse(userText: userText, history: history, useRawPrompt: useRawPrompt, maxTokens: maxTokens) { piece in
+            result += piece
+        }
+        return result
+    }
+
+    /// Stops the current answer, including one still waiting for its model to
+    /// load. `generateResponse` then throws `CancellationError`. The engine may
+    /// need a moment to notice; its queue finishes that work before running
+    /// anything else, so a new request can never overlap the stopped one.
+    func stopGeneration() {
+        engine.cancelAllGenerations()
+        switch generationState {
+        case .loading(let id), .generating(let id):
+            generationState = .stopping(id)
+        case .idle, .stopping:
+            break
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func serialized<T>(_ body: () async throws -> T) async rethrows -> T {
+        await operationLock.wait()
         do {
-            guard isModelLoaded else {
-                throw HybridLLMError.modelNotLoaded
-            }
-            
-            
-            var result = ""
-            
-            if useRawPrompt {
-                try await llamaCppService.chatRaw(
-                    prompt: userText,
-                    maxTokens: maxTokens,
-                    onToken: { partialResponse in
-                        result += partialResponse
-                    }
-                )
-            } else {
-                try await llamaCppService.chat(
-                    user: userText,
-                    history: history,
-                    maxTokens: maxTokens,
-                    onToken: { partialResponse in
-                        result += partialResponse
-                    }
-                )
-            }
-            
-            // Signal semaphore after successful completion
-            await serviceSemaphore.signal()
+            let result = try await body()
+            await operationLock.signal()
             return result
-            
         } catch {
-            // Signal semaphore before re-throwing the error
-            await serviceSemaphore.signal()
+            await operationLock.signal()
             throw error
         }
     }
-    
-    // MARK: - Cancellation Support (Phase 4: Enhanced Reliability)
-    
-    func stopGeneration() {
-        // CRITICAL DEBUG: Log what's calling HybridLLMService.stopGeneration
-        NSLog("HybridLLMService: ⚠️ stopGeneration() called")
-        NSLog("HybridLLMService: Call stack trace:")
-        Thread.callStackSymbols.enumerated().forEach { index, symbol in
-            NSLog("HybridLLMService: [\(index)] \(symbol)")
-        }
-        NSLog("HybridLLMService: ⚠️ End of call stack trace")
-        
-        // Cancel the current generation task
-        currentGenerationTask?.cancel()
-        currentGenerationTask = nil
-        
-        // Cancel the underlying LLM generation
-        llamaCppService.cancelGeneration()
-        
-        // Wait briefly for cancellation to take effect
-        Task {
-            try? await Task.sleep(nanoseconds: UInt64(Constants.maxCancellationWaitTime) * 1_000_000)
-            
-            // Verify cancellation took effect
-            if currentGenerationTask != nil {
-                currentGenerationTask?.cancel()
-                currentGenerationTask = nil
-            }
-        }
+
+    private func recordLatency(_ seconds: TimeInterval) {
+        guard observesAppEvents else { return }
+        latency.record(seconds)
+        latency.save()
+        averageResponseDuration = latency.average
     }
-    
-    // MARK: - Status Methods
-    
-    func getCurrentEngineInfo() -> String {
-        if !isModelLoaded {
-            return NSLocalizedString("No model loaded", comment: "")
-        }
-        
-        return "llama.cpp: \(currentModelFilename ?? NSLocalizedString("Unknown", comment: ""))"
+}
+
+/// Running average of answer times, stored with the keys the old ChatViewModel used.
+private struct ResponseLatency {
+    var total: TimeInterval = 0
+    var count = 0
+    var average: TimeInterval { count > 0 ? total / Double(count) : 0 }
+
+    mutating func record(_ seconds: TimeInterval) {
+        total += seconds
+        count += 1
+    }
+
+    static func load() -> ResponseLatency {
+        ResponseLatency(total: SecureStorage.retrieveDouble(forKey: "TotalResponseTime") ?? 0,
+                        count: SecureStorage.retrieveInt(forKey: "ResponseCount") ?? 0)
+    }
+
+    func save() {
+        SecureStorage.storeDouble(average, forKey: "AverageResponseTime")
+        SecureStorage.storeDouble(total, forKey: "TotalResponseTime")
+        SecureStorage.storeInt(count, forKey: "ResponseCount")
     }
 }
 
 // MARK: - Error Types
 
-enum HybridLLMError: Error {
+enum HybridLLMError: LocalizedError {
     case noModelSelected
-    case modelNotLoaded
-    case llamaCppError(Error)
-    
-    var localizedDescription: String {
+
+    var errorDescription: String? {
         switch self {
         case .noModelSelected:
             return NSLocalizedString("No model selected", comment: "")
-        case .modelNotLoaded:
-            return NSLocalizedString("Model not loaded", comment: "")
-        case .llamaCppError(let error):
-            return String(format: NSLocalizedString("llama.cpp error: %@", comment: ""), error.localizedDescription)
         }
     }
 }

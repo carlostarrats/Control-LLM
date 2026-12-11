@@ -265,9 +265,6 @@ extension BackgroundTaskManager {
         // Start periodic maintenance tasks
         startPeriodicMaintenanceTasks()
         
-        // Setup aggressive memory management
-        setupAggressiveMemoryManagement()
-        
         // Initialize background model preloading
         setupBackgroundModelPreloading()
     }
@@ -313,18 +310,6 @@ extension BackgroundTaskManager {
         }
     }
     
-    /// Setup aggressive memory management
-    private func setupAggressiveMemoryManagement() {
-        // Monitor memory pressure more aggressively
-        NotificationCenter.default.addObserver(
-            forName: .memoryPressureDetected,
-            object: nil,
-            queue: OperationQueue()
-        ) { [weak self] _ in
-            self?.handleAggressiveMemoryPressure()
-        }
-    }
-    
     /// Setup background model preloading
     private func setupBackgroundModelPreloading() {
         // This could be expanded based on usage patterns
@@ -335,20 +320,6 @@ extension BackgroundTaskManager {
         _ = startBackgroundTask(type: .memoryCleanup, priority: .low) {
             // Periodic cache cleanup and optimization
             SecureStorage.clearExpiredCache()
-        }
-    }
-    
-    /// Handle aggressive memory pressure
-    private func handleAggressiveMemoryPressure() {
-        // Cancel all non-critical tasks
-        cancelLowPriorityTasks()
-        
-        // Start aggressive cleanup
-        _ = startMemoryCleanupTask {
-            // Aggressive memory cleanup
-            autoreleasepool {
-                // Force cleanup of autoreleased objects
-            }
         }
     }
     

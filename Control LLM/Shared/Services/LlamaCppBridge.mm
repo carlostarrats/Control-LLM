@@ -7,6 +7,8 @@
 #include <strings.h>
 #include <vector>
 #include <cmath>
+#include <atomic>
+#include <algorithm>
 
 // If you vendor llama.cpp headers (e.g., llama.h) into Vendor/llama, include them here
 // and link against a prebuilt static library (Option A). Otherwise fall back to placeholders.
@@ -73,8 +75,44 @@ static bool s_backend_initialized = false;
 // CRASH FIX: Add mutex protection for static globals to prevent race conditions
 static pthread_mutex_t s_bridge_mutex = PTHREAD_MUTEX_INITIALIZER;
 
-// Cancellation support
-static volatile bool s_generation_cancelled = false;
+// Cancellation support. Atomic because Swift sets it from any thread while a
+// generation reads it on the engine queue (and from llama.cpp's abort callback).
+// Swift resets it with llm_bridge_reset_cancellation() right before each
+// generation, so a Stop that lands before generation starts is not lost.
+static std::atomic<bool> s_generation_cancelled{false};
+
+// Lets llama_decode() bail out of a long prompt evaluation when Stop is pressed.
+// llama.cpp only honours this on the CPU backend; on Metal the token loop's own
+// check is what stops generation.
+static bool bridge_abort_callback(void * data) {
+    (void)data;
+    return s_generation_cancelled.load();
+}
+
+// Markers sent through the stream callback instead of text. LLMService maps each
+// one to an error. Keep these in sync with LLMService.BridgeMarker.
+static const char * const kMarkerTokenLimit    = "__TOKEN_LIMIT_REACHED__";
+static const char * const kMarkerOutOfMemory   = "__MEMORY_ALLOCATION_FAILED__";
+static const char * const kMarkerPromptTooLong = "__PROMPT_TOO_LONG__";
+static const char * const kMarkerNotLoaded     = "__MODEL_NOT_LOADED__";
+static const char * const kMarkerDecodeFailed  = "__DECODE_FAILED__";
+
+// Smallest number of answer tokens worth starting a generation for.
+static const int kMinResponseTokens = 32;
+
+// Tokenizes `text` with the given vocab. Returns the token count, or a negative
+// value on failure. Caller holds s_bridge_mutex.
+static int32_t bridge_tokenize(const struct llama_vocab * vocab, const char * text, std::vector<llama_token> & out) {
+    const int32_t len = (int32_t)strlen(text);
+    out.resize((size_t)len + 8);
+    int32_t n = llama_tokenize(vocab, text, len, out.data(), (int32_t)out.size(), /*add_special*/ true, /*parse_special*/ true);
+    if (n < 0) {
+        out.resize((size_t)(-n));
+        n = llama_tokenize(vocab, text, len, out.data(), (int32_t)out.size(), true, true);
+    }
+    if (n >= 0) out.resize((size_t)n);
+    return n;
+}
 
 static inline bool should_skip_token(const struct llama_vocab * vocab, llama_token id) {
     if (!vocab) return false;
@@ -126,11 +164,13 @@ static void bridge_llama_log_callback(enum ggml_log_level level, const char * te
 }
 
 int llm_bridge_apply_chat_template(const char* system_msg, const char* user_msg, char* out_buf, int out_buf_len, bool add_assistant_start) {
-    if (!s_model || !out_buf || out_buf_len <= 1) return 0;
-    const struct llama_model * model = s_model;
-    const char * tmpl = llama_model_chat_template(model, NULL);
+    if (!out_buf || out_buf_len <= 1) return 0;
+    // s_model can be freed by a concurrent load/free; hold the mutex while using it.
+    pthread_mutex_lock(&s_bridge_mutex);
+    const char * tmpl = s_model ? llama_model_chat_template(s_model, NULL) : NULL;
     if (!tmpl) {
-        return 0; // no template available
+        pthread_mutex_unlock(&s_bridge_mutex);
+        return 0; // no model or no template available
     }
     struct llama_chat_message msgs[2];
     size_t n = 0;
@@ -141,13 +181,19 @@ int llm_bridge_apply_chat_template(const char* system_msg, const char* user_msg,
         msgs[n++] = { "user", user_msg };
     }
     int32_t written = llama_chat_apply_template(tmpl, msgs, n, add_assistant_start, out_buf, (int32_t)out_buf_len);
+    pthread_mutex_unlock(&s_bridge_mutex);
     return (int)written;
 }
 
 int llm_bridge_apply_chat_template_messages(const char* const* roles, const char* const* contents, int n_messages, bool add_assistant_start, char* out_buf, int out_buf_len) {
-    if (!s_model || !out_buf || out_buf_len <= 1 || n_messages <= 0 || !roles || !contents) return 0;
-    const struct llama_model * model = s_model;
-    const char * tmpl = llama_model_chat_template(model, NULL);
+    if (!out_buf || out_buf_len <= 1 || n_messages <= 0 || !roles || !contents) return 0;
+    // s_model can be freed by a concurrent load/free; hold the mutex while using it.
+    pthread_mutex_lock(&s_bridge_mutex);
+    if (!s_model) {
+        pthread_mutex_unlock(&s_bridge_mutex);
+        return 0;
+    }
+    const char * tmpl = llama_model_chat_template(s_model, NULL);
     
     if (!tmpl) {
         NSLog(@"LlamaCppBridge: No chat template available for model, using fallback template.");
@@ -171,10 +217,9 @@ int llm_bridge_apply_chat_template_messages(const char* const* roles, const char
             written += snprintf(out_buf + written, out_buf_len - written, "<|assistant|>\n");
         }
         
+        pthread_mutex_unlock(&s_bridge_mutex);
         return written;
     }
-    
-    NSLog(@"LlamaCppBridge: Using chat template: %s", tmpl);
 
     // Allocate a temporary vector of llama_chat_message
     std::vector<llama_chat_message> msgs;
@@ -186,6 +231,7 @@ int llm_bridge_apply_chat_template_messages(const char* const* roles, const char
     }
 
     int32_t written = llama_chat_apply_template(tmpl, msgs.data(), msgs.size(), add_assistant_start, out_buf, (int32_t)out_buf_len);
+    pthread_mutex_unlock(&s_bridge_mutex);
     return (int)written;
 }
 
@@ -258,6 +304,15 @@ void llm_bridge_free_model(void* model) {
     // CRASH FIX: Thread-safe model freeing with mutex protection
     pthread_mutex_lock(&s_bridge_mutex);
     
+    // Only free the model the bridge currently owns. A pointer that is not
+    // s_model was already freed (e.g. replaced by a later load), and freeing it
+    // again would be a double free.
+    if (!model || model != s_model) {
+        NSLog(@"LlamaCppBridge: Ignoring free of a model that is no longer loaded");
+        pthread_mutex_unlock(&s_bridge_mutex);
+        return;
+    }
+    
     NSLog(@"LlamaCppBridge: Freeing model");
     
     // SECURITY FIX: Securely clear context memory before freeing
@@ -268,17 +323,8 @@ void llm_bridge_free_model(void* model) {
         s_ctx = NULL;
     }
     
-    // CRASH FIX: Free model if provided or if s_model exists
-    if (model && model != s_model) {
-        NSLog(@"LlamaCppBridge: Freeing provided model pointer");
-        llama_model_free((struct llama_model*)model);
-    }
-    
-    if (s_model) {
-        NSLog(@"LlamaCppBridge: Freeing static model pointer");
-        llama_model_free(s_model);
-        s_model = NULL;
-    }
+    llama_model_free(s_model);
+    s_model = NULL;
     
     // SECURITY FIX: Clear any remaining sensitive data
     secure_clear_memory(&s_model, sizeof(s_model));
@@ -296,6 +342,12 @@ void* llm_bridge_create_context(void* model) {
     
     // CRASH FIX: Thread-safe context creation with mutex protection
     pthread_mutex_lock(&s_bridge_mutex);
+    
+    if (model != s_model) {
+        NSLog(@"LlamaCppBridge: Cannot create context - model is no longer loaded");
+        pthread_mutex_unlock(&s_bridge_mutex);
+        return NULL;
+    }
     
     NSLog(@"LlamaCppBridge: Creating context for model");
     
@@ -333,6 +385,9 @@ void* llm_bridge_create_context(void* model) {
         NSLog(@"LlamaCppBridge: Using small model parameters (ctx=1024, batch=2048, threads=4, flash_attn=false) for %dB model", n_embd * n_layer / 1000000);
     }
     
+    ctx_params.abort_callback = bridge_abort_callback;
+    ctx_params.abort_callback_data = NULL;
+    
     s_ctx = llama_init_from_model((struct llama_model*)model, ctx_params);
     
     if (!s_ctx) {
@@ -351,10 +406,15 @@ void llm_bridge_free_context(void* context) {
     // CRASH FIX: Thread-safe context freeing with mutex protection
     pthread_mutex_lock(&s_bridge_mutex);
     
-    if (context) {
-        llama_free((struct llama_context*)context);
+    // Only free the context the bridge currently owns. Anything else was already
+    // freed (by a load, a model free or an earlier free_context); freeing it again
+    // would be a double free.
+    if (context && context == s_ctx) {
+        llama_free(s_ctx);
+        s_ctx = NULL;
+    } else if (context) {
+        NSLog(@"LlamaCppBridge: Ignoring free of a context that is no longer live");
     }
-    s_ctx = NULL;
     
     pthread_mutex_unlock(&s_bridge_mutex);
 }
@@ -492,417 +552,213 @@ void llm_bridge_reset_context(void* context) {
 }
 
 int llm_bridge_get_context_size(void* context) {
-    return 0;
+    pthread_mutex_lock(&s_bridge_mutex);
+    int n_ctx = (context && context == s_ctx) ? (int)llama_n_ctx(s_ctx) : 0;
+    pthread_mutex_unlock(&s_bridge_mutex);
+    return n_ctx;
 }
 
-// Streaming version using ObjC block
+int llm_bridge_count_tokens(void* context, const char* text) {
+    if (!text) return -1;
+    pthread_mutex_lock(&s_bridge_mutex);
+    if (!context || context != s_ctx || !s_model) {
+        pthread_mutex_unlock(&s_bridge_mutex);
+        return -1;
+    }
+    std::vector<llama_token> tokens;
+    int32_t n = bridge_tokenize(llama_model_get_vocab(s_model), text, tokens);
+    pthread_mutex_unlock(&s_bridge_mutex);
+    return (int)n;
+}
+
+void llm_bridge_reset_cancellation(void) {
+    s_generation_cancelled = false;
+}
+
+// Streaming version using ObjC block.
+//
+// Emits raw text pieces through `callback`, then either one of the kMarker*
+// strings (an error) or nothing, then NULL (end of stream). Reasoning-tag
+// filtering and UTF-8 reassembly happen in Swift (ModelOutputFilter), so every
+// sampled token is always decoded here.
+//
+// The context window is enforced: a prompt that leaves fewer than
+// kMinResponseTokens free gets kMarkerPromptTooLong, and the answer is capped at
+// whatever fits (reported as kMarkerTokenLimit if it runs out).
 void llm_bridge_generate_stream_block(void* context, const char* model_name, const char* prompt, llm_piece_block callback, int max_new_tokens) {
-    NSLog(@"LlamaCppBridge: Starting streaming generation with max_tokens=%d for model %s", max_new_tokens, model_name);
-    
-    if (!context || !prompt || !callback) {
+    (void)model_name;
+    if (!callback) return;
+    if (!context || !prompt) {
         NSLog(@"LlamaCppBridge: Invalid parameters for streaming generation");
+        callback(kMarkerNotLoaded);
         callback(NULL);
         return;
     }
     
-    // Reset cancellation flag at start of generation
-    s_generation_cancelled = false;
-    
-    // CRASH FIX: Add mutex protection for streaming operations
     pthread_mutex_lock(&s_bridge_mutex);
     
+    // The pointer Swift passed must still be the live context; it could have been
+    // freed by a load or unload that ran before this call took the mutex.
     struct llama_context * ctx = (struct llama_context *) context;
     struct llama_model   * model = s_model;
-    if (!model) {
-        NSLog(@"LlamaCppBridge: No model available for streaming generation");
+    if (ctx != s_ctx || !model) {
+        NSLog(@"LlamaCppBridge: Context is no longer live; refusing to generate");
         pthread_mutex_unlock(&s_bridge_mutex);
+        callback(kMarkerNotLoaded);
         callback(NULL);
         return;
     }
-
+    
     const struct llama_vocab * vocab = llama_model_get_vocab(model);
     if (!vocab) {
         NSLog(@"LlamaCppBridge: No vocabulary available for streaming generation");
         pthread_mutex_unlock(&s_bridge_mutex);
+        callback(kMarkerNotLoaded);
         callback(NULL);
         return;
     }
     
-    // CRASH FIX: Verify context is still valid
-    if (!ctx) {
-        NSLog(@"LlamaCppBridge: Context is NULL during streaming generation");
-        pthread_mutex_unlock(&s_bridge_mutex);
-        callback(NULL);
-        return;
-    }
+    // Start from an empty KV cache so the whole window is available.
+    llama_memory_clear(llama_get_memory(ctx), true);
     
-    // Unified path for all models
-
-    NSLog(@"LlamaCppBridge: Prompt length: %zu characters", strlen(prompt));
-    // SECURITY FIX: Don't log sensitive prompt content
-    NSLog(@"LlamaCppBridge: Prompt received (length: %zu chars) - content redacted for security", strlen(prompt));
+    std::vector<llama_token> prompt_tokens;
+    const int32_t n_prompt = bridge_tokenize(vocab, prompt, prompt_tokens);
+    const int n_ctx = (int)llama_n_ctx(ctx);
     
-    // SECURITY FIX: Create a copy of the prompt for processing to avoid modifying the original
-    char* promptCopy = (char*)malloc(strlen(prompt) + 1);
-    if (promptCopy) {
-        strcpy(promptCopy, prompt);
-    }
-
-    // tokenize prompt
-            const int32_t max_prompt_tokens = 2048; // Reduced to match context window
-        llama_token prompt_tokens[max_prompt_tokens];
-    int32_t n_prompt;
-
-    NSLog(@"LlamaCppBridge: Using standard tokenization (add_special=true, parse_special=true)");
-    n_prompt = llama_tokenize(vocab, promptCopy ? promptCopy : prompt, (int32_t)strlen(prompt), prompt_tokens, max_prompt_tokens, /*add_special*/ true, /*parse_special*/ true);
-
     if (n_prompt <= 0) {
-        NSLog(@"❌ CRITICAL ERROR: LlamaCppBridge: Tokenization failed for streaming generation (returned %d tokens)", n_prompt);
-        NSLog(@"🔍 Tokenization failure details:");
-        NSLog(@"   - Prompt length: %zu characters", strlen(prompt));
-        NSLog(@"   - Max prompt tokens: %d", max_prompt_tokens);
-        NSLog(@"   - Prompt preview: %.200s...", prompt);
-        
-        // Provide specific error information based on failure type
-        if (n_prompt == 0) {
-            NSLog(@"   - Error: Empty prompt or no valid tokens generated");
-        } else if (n_prompt < 0) {
-            NSLog(@"   - Error: Tokenization failed with error code %d", n_prompt);
-            NSLog(@"   - This usually means the prompt is too long or contains invalid characters");
-        }
-        
+        NSLog(@"LlamaCppBridge: Tokenization failed (returned %d) for a %zu-char prompt", n_prompt, strlen(prompt));
         pthread_mutex_unlock(&s_bridge_mutex);
+        callback(kMarkerPromptTooLong);
         callback(NULL);
         return;
     }
     
-    NSLog(@"LlamaCppBridge: Tokenized prompt into %d tokens", n_prompt);
-
-    struct llama_batch batch = llama_batch_get_one(prompt_tokens, n_prompt);
-    if (batch.logits && n_prompt > 0) {
-        memset(batch.logits, 0, (size_t)n_prompt);
-        batch.logits[n_prompt - 1] = 1;
+    if (n_prompt > n_ctx - kMinResponseTokens) {
+        NSLog(@"LlamaCppBridge: Prompt is %d tokens; context window is %d", n_prompt, n_ctx);
+        pthread_mutex_unlock(&s_bridge_mutex);
+        callback(kMarkerPromptTooLong);
+        callback(NULL);
+        return;
     }
-    if (llama_decode(ctx, batch) != 0) {
-        NSLog(@"LlamaCppBridge: Initial decode failed for streaming generation");
-        
-        // CRITICAL FIX: Try to reset context and retry once before giving up
-        NSLog(@"LlamaCppBridge: Attempting to reset context and retry...");
-        
-        // Reset the context to clear accumulated memory
+    
+    // Never generate past the end of the context window.
+    const int budget = std::min(max_new_tokens, n_ctx - n_prompt);
+    NSLog(@"LlamaCppBridge: Prompt %d tokens, n_ctx %d, generating up to %d tokens (requested %d)", n_prompt, n_ctx, budget, max_new_tokens);
+    
+    bool cancelled = false;
+    bool out_of_memory = false;
+    bool decode_failed = false;
+    bool hit_token_limit = false;
+    int tokens_generated = 0;
+    
+    struct llama_batch batch = llama_batch_get_one(prompt_tokens.data(), n_prompt);
+    int32_t prompt_status = llama_decode(ctx, batch);
+    if (prompt_status != 0 && !s_generation_cancelled.load()) {
+        NSLog(@"LlamaCppBridge: Initial decode failed (%d); clearing memory and retrying", prompt_status);
         llama_memory_clear(llama_get_memory(ctx), true);
-        
-        // Try decode again with fresh context
-        if (llama_decode(ctx, batch) != 0) {
-            NSLog(@"LlamaCppBridge: Retry decode failed - sending memory allocation error to Swift");
-            callback("__MEMORY_ALLOCATION_FAILED__");
-            pthread_mutex_unlock(&s_bridge_mutex);
-            return;
-        } else {
-            NSLog(@"LlamaCppBridge: Context reset successful - continuing with generation");
+        prompt_status = llama_decode(ctx, batch);
+        if (prompt_status != 0 && !s_generation_cancelled.load()) {
+            out_of_memory = true;
         }
     }
-
-    struct llama_sampler_chain_params sparams = llama_sampler_chain_default_params();
-    struct llama_sampler * smpl = llama_sampler_chain_init(sparams);
-    if (!smpl) {
-        NSLog(@"LlamaCppBridge: Failed to initialize streaming sampler chain");
-        pthread_mutex_unlock(&s_bridge_mutex);
-        // Call callback with NULL to indicate failure/completion
-        callback(NULL);
-        return;
+    if (prompt_status != 0 && s_generation_cancelled.load()) {
+        cancelled = true;
     }
-
-    // Add samplers BEFORE verifying the chain to avoid empty-chain failures
-    // Decoding settings
-    llama_sampler_chain_add(smpl, llama_sampler_init_top_k(20));
-    llama_sampler_chain_add(smpl, llama_sampler_init_top_p(0.70f, 1));
-    llama_sampler_chain_add(smpl, llama_sampler_init_min_p(0.05f, 1));
-    llama_sampler_chain_add(smpl, llama_sampler_init_typical(0.70f, 1));
-    llama_sampler_chain_add(smpl, llama_sampler_init_temp(0.20f));
-    // Ensure the chain ends with a selection sampler
-    llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
-
-    // Verify the chain has at least one sampler
-    if (llama_sampler_chain_n(smpl) == 0) {
-        NSLog(@"LlamaCppBridge: Streaming sampler chain is empty after initialization");
-        llama_sampler_free(smpl);
-        pthread_mutex_unlock(&s_bridge_mutex);
-        callback(NULL);
-        return;
+    
+    struct llama_sampler * smpl = NULL;
+    if (!cancelled && !out_of_memory) {
+        struct llama_sampler_chain_params sparams = llama_sampler_chain_default_params();
+        smpl = llama_sampler_chain_init(sparams);
+        if (smpl) {
+            llama_sampler_chain_add(smpl, llama_sampler_init_top_k(20));
+            llama_sampler_chain_add(smpl, llama_sampler_init_top_p(0.70f, 1));
+            llama_sampler_chain_add(smpl, llama_sampler_init_min_p(0.05f, 1));
+            llama_sampler_chain_add(smpl, llama_sampler_init_typical(0.70f, 1));
+            llama_sampler_chain_add(smpl, llama_sampler_init_temp(0.20f));
+            // The chain must end with a selection sampler.
+            llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
+        } else {
+            NSLog(@"LlamaCppBridge: Failed to initialize sampler chain");
+            decode_failed = true;
+        }
     }
-
+    
     char piece_buf[256];
     
-    NSLog(@"LlamaCppBridge: Starting generation loop for %d tokens", max_new_tokens);
-    
-    int tokens_generated = 0;
-    bool hit_token_limit = false;
-    bool in_thinking_mode = false; // per-generation state; reset every call (was a leaky function-static)
-    int cancellation_check_counter = 0;
-            const int cancellation_check_frequency = 1; // Check every token for immediate cancellation
-    
-    for (int t = 0; t < max_new_tokens; ++t) {
-        // PHASE 4: Enhanced cancellation checking for faster response
-        cancellation_check_counter++;
-        if (cancellation_check_counter >= cancellation_check_frequency) {
-            cancellation_check_counter = 0;
-            if (s_generation_cancelled) {
-                NSLog(@"LlamaCppBridge: PHASE 4 - Generation cancelled at token %d (enhanced checking)", t);
-                break;
-            }
+    for (int t = 0; smpl && t < budget; ++t) {
+        if (s_generation_cancelled.load()) {
+            cancelled = true;
+            break;
         }
         
         llama_token next_id = llama_sampler_sample(smpl, ctx, -1);
         if (next_id < 0) {
             NSLog(@"LlamaCppBridge: Invalid token ID %d during streaming generation", next_id);
+            decode_failed = true;
             break;
         }
         llama_sampler_accept(smpl, next_id);
         
-        if (next_id == llama_vocab_eos(vocab) || next_id == llama_vocab_eot(vocab)) {
-            NSLog(@"LlamaCppBridge: Hit end token at position %d", t);
+        if (llama_vocab_is_eog(vocab, next_id)) {
             break;
-        }
-        
-        // Check if we're about to hit the token limit
-        if (t == max_new_tokens - 1) {
-            NSLog(@"LlamaCppBridge: Reached maximum token limit (%d tokens)", max_new_tokens);
-            hit_token_limit = true;
         }
         
         if (!should_skip_token(vocab, next_id)) {
             int32_t nbytes = llama_token_to_piece(vocab, next_id, piece_buf, (int32_t)sizeof(piece_buf), 0, true);
             if (nbytes > 0 && !piece_looks_like_special(piece_buf, nbytes)) {
-                // Bounds checking for piece buffer
-                if (nbytes >= (int32_t)sizeof(piece_buf)) {
-                    NSLog(@"LlamaCppBridge: Token piece too long (%d bytes), truncating", nbytes);
-                    nbytes = (int32_t)sizeof(piece_buf) - 1;
-                }
-                
-                // STREAMING FIX: Emit tokens immediately instead of buffering
-                // Convert piece to string and emit directly
-                std::string piece_str(piece_buf, piece_buf + nbytes);
-                
-                // QWEN THINKING FIX: Completely hide thinking tags and their content
-                std::string clean_piece = piece_str;
-                
-                // Check for thinking tags - completely hide them (more robust detection)
-                if (clean_piece.find("<think>") != std::string::npos) {
-                    in_thinking_mode = true;
-                    clean_piece = ""; // Don't emit the opening tag
-                } else if (clean_piece.find("</think>") != std::string::npos) {
-                    in_thinking_mode = false;
-                    clean_piece = ""; // Don't emit the closing tag
-                } else if (in_thinking_mode) {
-                    clean_piece = ""; // Don't emit content while in thinking mode
-                }
-                
-                // Skip emitting if piece is empty (prevents blank spaces)
-                if (clean_piece.empty()) {
-                    continue;
-                }
-                
-                // Remove common special tokens that might appear in pieces
-                const std::string tag_start = "<|";
-                const std::string tag_end = "|>";
-                const std::string think_open = "<think>";
-                const std::string think_close = "</think>";
-                const std::string reasoning_open = "<reasoning>";
-                const std::string reasoning_close = "</reasoning>";
-                const std::string internal_open = "<internal>";
-                const std::string internal_close = "</internal>";
-                const std::string reflection_open = "<reflection>";
-                const std::string reflection_close = "</reflection>";
-                const std::string analysis_open = "<analysis>";
-                const std::string analysis_close = "</analysis>";
-                const std::string process_open = "<process>";
-                const std::string process_close = "</process>";
-                const std::string thought_open = "<thought>";
-                const std::string thought_close = "</thought>";
-                const std::string thinking_open = "<thinking>";
-                const std::string thinking_close = "</thinking>";
-                
-                // Remove <|...|> tags
-                size_t pos = 0;
-                while ((pos = clean_piece.find(tag_start)) != std::string::npos) {
-                    size_t end_pos = clean_piece.find(tag_end, pos);
-                    if (end_pos != std::string::npos) {
-                        clean_piece.erase(pos, end_pos + tag_end.length() - pos);
-                    } else {
-                        // Incomplete tag, remove from this point
-                        clean_piece.erase(pos);
-                        break;
-                    }
-                }
-                
-                // Remove <think> tags - improved handling for incomplete tags
-                pos = 0;
-                while ((pos = clean_piece.find(think_open)) != std::string::npos) {
-                    size_t end_pos = clean_piece.find(think_close, pos);
-                    if (end_pos != std::string::npos) {
-                        // Complete thinking tag found, remove it
-                        clean_piece.erase(pos, end_pos + think_close.length() - pos);
-                    } else {
-                        // Incomplete thinking tag - remove just the opening tag and continue
-                        // This prevents getting stuck when models generate incomplete thinking content
-                        clean_piece.erase(pos, think_open.length());
-                        NSLog(@"LlamaCppBridge: Removed incomplete <think> tag, continuing generation");
-                    }
-                }
-                
-                // Remove <reasoning> tags (common in Qwen models)
-                pos = 0;
-                while ((pos = clean_piece.find(reasoning_open)) != std::string::npos) {
-                    size_t end_pos = clean_piece.find(reasoning_close, pos);
-                    if (end_pos != std::string::npos) {
-                        clean_piece.erase(pos, end_pos + reasoning_close.length() - pos);
-                    } else {
-                        clean_piece.erase(pos, reasoning_open.length());
-                        NSLog(@"LlamaCppBridge: Removed incomplete <reasoning> tag");
-                    }
-                }
-                
-                // Remove <internal> tags
-                pos = 0;
-                while ((pos = clean_piece.find(internal_open)) != std::string::npos) {
-                    size_t end_pos = clean_piece.find(internal_close, pos);
-                    if (end_pos != std::string::npos) {
-                        clean_piece.erase(pos, end_pos + internal_close.length() - pos);
-                    } else {
-                        clean_piece.erase(pos, internal_open.length());
-                        NSLog(@"LlamaCppBridge: Removed incomplete <internal> tag");
-                    }
-                }
-                
-                // Remove <reflection> tags
-                pos = 0;
-                while ((pos = clean_piece.find(reflection_open)) != std::string::npos) {
-                    size_t end_pos = clean_piece.find(reflection_close, pos);
-                    if (end_pos != std::string::npos) {
-                        clean_piece.erase(pos, end_pos + reflection_close.length() - pos);
-                    } else {
-                        clean_piece.erase(pos, reflection_open.length());
-                        NSLog(@"LlamaCppBridge: Removed incomplete <reflection> tag");
-                    }
-                }
-                
-                // Remove <analysis> tags
-                pos = 0;
-                while ((pos = clean_piece.find(analysis_open)) != std::string::npos) {
-                    size_t end_pos = clean_piece.find(analysis_close, pos);
-                    if (end_pos != std::string::npos) {
-                        clean_piece.erase(pos, end_pos + analysis_close.length() - pos);
-                    } else {
-                        clean_piece.erase(pos, analysis_open.length());
-                        NSLog(@"LlamaCppBridge: Removed incomplete <analysis> tag");
-                    }
-                }
-                
-                // Remove <process> tags
-                pos = 0;
-                while ((pos = clean_piece.find(process_open)) != std::string::npos) {
-                    size_t end_pos = clean_piece.find(process_close, pos);
-                    if (end_pos != std::string::npos) {
-                        clean_piece.erase(pos, end_pos + process_close.length() - pos);
-                    } else {
-                        clean_piece.erase(pos, process_open.length());
-                        NSLog(@"LlamaCppBridge: Removed incomplete <process> tag");
-                    }
-                }
-                
-                // Remove <thought> tags (additional Qwen thinking tags)
-                pos = 0;
-                while ((pos = clean_piece.find(thought_open)) != std::string::npos) {
-                    size_t end_pos = clean_piece.find(thought_close, pos);
-                    if (end_pos != std::string::npos) {
-                        clean_piece.erase(pos, end_pos + thought_close.length() - pos);
-                    } else {
-                        clean_piece.erase(pos, thought_open.length());
-                        NSLog(@"LlamaCppBridge: Removed incomplete <thought> tag");
-                    }
-                }
-                
-                // Remove <thinking> tags (additional Qwen thinking tags)
-                pos = 0;
-                while ((pos = clean_piece.find(thinking_open)) != std::string::npos) {
-                    size_t end_pos = clean_piece.find(thinking_close, pos);
-                    if (end_pos != std::string::npos) {
-                        clean_piece.erase(pos, end_pos + thinking_close.length() - pos);
-                    } else {
-                        clean_piece.erase(pos, thinking_open.length());
-                        NSLog(@"LlamaCppBridge: Removed incomplete <thinking> tag");
-                    }
-                }
-                
-                // Emit clean piece immediately if it contains text
-                if (!clean_piece.empty()) {
-                    callback(clean_piece.c_str());
-                }
-                
+                std::string piece(piece_buf, (size_t)nbytes);
+                callback(piece.c_str());
                 tokens_generated++;
-                
-                if (tokens_generated <= 5) {
-                    NSLog(@"LlamaCppBridge: Token %d: '%.*s' -> '%s'", tokens_generated, nbytes, piece_buf, clean_piece.c_str());
-                }
             }
         }
-
+        
+        if (t == budget - 1) {
+            // Out of room: the answer is cut off here. No need to decode the
+            // final token, nothing will be sampled after it.
+            hit_token_limit = true;
+            break;
+        }
+        
+        // Always advance the context with the sampled token, whether or not it
+        // was shown. Skipping this re-samples the same logits forever.
         llama_token cur = next_id;
         struct llama_batch next_batch = llama_batch_get_one(&cur, 1);
-        if (next_batch.logits) next_batch.logits[0] = 1;
-        if (llama_decode(ctx, next_batch) != 0) {
-            NSLog(@"LlamaCppBridge: Decode failed during streaming generation at token %d", t);
+        int32_t status = llama_decode(ctx, next_batch);
+        if (status != 0) {
+            if (s_generation_cancelled.load()) {
+                cancelled = true;
+            } else {
+                NSLog(@"LlamaCppBridge: Decode failed (%d) at token %d", status, t);
+                decode_failed = true;
+            }
             break;
         }
     }
-
-    NSLog(@"LlamaCppBridge: Generation loop completed. Generated %d tokens.", tokens_generated);
     
-    llama_sampler_free(smpl);
+    if (smpl) llama_sampler_free(smpl);
     
-    // No more buffering - all tokens are emitted immediately
+    NSLog(@"LlamaCppBridge: Generation finished: %d pieces, cancelled=%d, limit=%d, oom=%d, failed=%d",
+          tokens_generated, cancelled, hit_token_limit, out_of_memory, decode_failed);
     
-    // Call completion callback with token limit indicator if applicable
-    if (hit_token_limit) {
-        // Send a special marker that Swift can interpret as token limit reached
-        callback("__TOKEN_LIMIT_REACHED__");
-    }
-    
-    // Call completion callback
-    callback(NULL);
-    
-    // CRITICAL FIX: Reset context after each chunk to prevent memory accumulation
-    NSLog(@"LlamaCppBridge: Resetting context after chunk completion to free memory");
-    llama_memory_clear(llama_get_memory(ctx), true);
-    
-    NSLog(@"LlamaCppBridge: Streaming generation completed");
-    
-    // SECURITY FIX: Securely clear the prompt copy from memory
-    if (promptCopy) {
-        secure_clear_memory(promptCopy, strlen(promptCopy));
-        free(promptCopy);
-    }
-    
-    // SECURITY FIX: Clear any remaining sensitive data in the context
+    // Clear conversation state from the context before releasing it.
     secure_clear_context_memory(ctx);
-    
     pthread_mutex_unlock(&s_bridge_mutex);
+    
+    // A cancelled run ends quietly; Swift knows it asked for the cancel.
+    if (!cancelled) {
+        if (out_of_memory) {
+            callback(kMarkerOutOfMemory);
+        } else if (decode_failed) {
+            callback(kMarkerDecodeFailed);
+        } else if (hit_token_limit) {
+            callback(kMarkerTokenLimit);
+        }
+    }
+    callback(NULL);
 }
 
 // Cancellation support
 void llm_bridge_cancel_generation(void) {
-    // CRITICAL DEBUG: Log cancellation timing and call stack
-    NSDate *cancelTime = [NSDate date];
-    NSLog(@"LlamaCppBridge: ⚠️ GENERATION CANCELLED - llm_bridge_cancel_generation() called at %@", cancelTime);
-    NSLog(@"LlamaCppBridge: Cancellation timestamp: %f", [cancelTime timeIntervalSince1970]);
-    NSLog(@"LlamaCppBridge: Call stack trace:");
-    NSArray *callStack = [NSThread callStackSymbols];
-    for (int i = 0; i < callStack.count; i++) {
-        NSLog(@"LlamaCppBridge: [%d] %@", i, callStack[i]);
-    }
-    NSLog(@"LlamaCppBridge: ⚠️ End of call stack trace");
-    
     NSLog(@"LlamaCppBridge: Cancelling generation");
     s_generation_cancelled = true;
 }

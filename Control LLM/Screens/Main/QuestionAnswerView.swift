@@ -36,16 +36,15 @@ struct QuestionAnswerView: View {
                             .frame(height: 1)
                     }
 
-                    if let err = chat.errorMessage {
-                        Text(err)
-                            .font(.custom("IBMPlexMono", size: 14))
-                            .foregroundColor(answerColor)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    } else if chat.answer.isEmpty && chat.isGenerating {
+                    if chat.answer.isEmpty && chat.isGenerating && chat.errorMessage == nil {
                         Text("thinking…")
                             .font(.custom("IBMPlexMono", size: 15))
                             .foregroundColor(mutedColor)
-                    } else if !chat.answer.isEmpty {
+                    }
+
+                    // An error can follow a partial answer (e.g. cut off at the
+                    // length limit), so show both.
+                    if !chat.answer.isEmpty {
                         Text(chat.answer)
                             .font(.custom("IBMPlexMono", size: 16))
                             .foregroundColor(answerColor)
@@ -62,6 +61,13 @@ struct QuestionAnswerView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .trailing)
                         .accessibilityLabel("Copy answer")
+                    }
+
+                    if let err = chat.errorMessage {
+                        Text(err)
+                            .font(.custom("IBMPlexMono", size: 14))
+                            .foregroundColor(answerColor)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }

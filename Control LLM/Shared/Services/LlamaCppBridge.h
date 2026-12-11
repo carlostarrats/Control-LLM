@@ -20,14 +20,21 @@ int llm_bridge_generate_token(void* context, char* token, int max_token_length);
 
 // Context management
 void llm_bridge_reset_context(void* context);
+// Context window (n_ctx) of `context`, or 0 if it is not the live context.
 int llm_bridge_get_context_size(void* context);
+// Number of tokens `text` tokenizes to with the live model, or -1 if `context` is not live.
+int llm_bridge_count_tokens(void* context, const char* text);
 
-// Streaming generation using a callback block
+// Streaming generation using a callback block. Sends text pieces, then optionally
+// one "__...__" error marker, then NULL. Refuses (with a marker) if `context` is
+// no longer the live context.
 typedef void (^llm_piece_block)(const char* piece);
 void llm_bridge_generate_stream_block(void* context, const char* model_name, const char* prompt, llm_piece_block callback, int max_new_tokens);
 
-// Cancellation support
+// Cancellation support. cancel is safe from any thread; reset is called by the
+// engine right before each generation (generation no longer resets it itself).
 void llm_bridge_cancel_generation(void);
+void llm_bridge_reset_cancellation(void);
 
 // Metal shader compilation for first run setup
 void llm_bridge_preload_metal_shaders(void);

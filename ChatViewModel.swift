@@ -429,8 +429,6 @@ class ChatViewModel {
         // Use the HybridLLMService to manage model state
         if !(await HybridLLMService.shared.isModelLoaded) {
             try await HybridLLMService.shared.loadSelectedModel()
-        } else {
-            let engineInfo = await HybridLLMService.shared.getCurrentEngineInfo()
         }
         
         // Sync local state for UI purposes by fetching async properties first
