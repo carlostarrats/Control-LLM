@@ -456,7 +456,7 @@ class ChatViewModel {
             }
         } else {
             // No model loaded, check if there's a selected model and load it
-            if let selectedModelFilename = ModelManager.shared.getSelectedModelFilename() {
+            if let selectedModelFilename = await ModelManager.shared.getSelectedModelFilename() {
                 
                 do {
                     try await HybridLLMService.shared.loadSelectedModel()

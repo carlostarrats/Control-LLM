@@ -95,7 +95,9 @@ final class HybridLLMService: ObservableObject {
         }
     }
 
-    private func selectedModelDidChange() async {
+    /// The user picked another model, or the selected one was deleted (selection
+    /// cleared): stop any answer, then load the new selection or unload.
+    func selectedModelDidChange() async {
         stopGeneration()
         await serialized {
             guard self.selectedModelFilename() != nil else {

@@ -241,6 +241,23 @@ struct HybridLLMServiceTests {
         #expect(service.modelState == .loaded("model-b"))
     }
 
+    @Test func selectionChangeLoadsNewModelOrUnloads() async throws {
+        let engine = FakeEngine()
+        let selection = Selection()
+        let service = makeService(engine, selection)
+        try await service.loadSelectedModel()
+
+        selection.filename = "model-b"
+        await service.selectedModelDidChange()
+        #expect(service.modelState == .loaded("model-b"))
+
+        // The selected model was deleted: nothing selected, so free it.
+        selection.filename = nil
+        await service.selectedModelDidChange()
+        #expect(service.modelState == .unloaded)
+        #expect(engine.events.filter { $0.hasPrefix("load") || $0 == "unload" } == ["load model-a", "load model-b", "unload"])
+    }
+
     @Test func enteringBackgroundStopsThenUnloads() async throws {
         let engine = FakeEngine()
         engine.script = { [engine] c in engine.hold(c) }
