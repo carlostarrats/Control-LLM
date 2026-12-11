@@ -18,6 +18,12 @@ class ModelDownloadService: ObservableObject {
     @Published var downloadErrors: [String: String] = [:]
     
     private var downloadTasks: [String: URLSessionTask] = [:]
+    /// The current download attempt per model. Cancelling (or restarting) a
+    /// model replaces or removes its token, so a superseded attempt's late
+    /// completion is recognised and ignored instead of clearing the new
+    /// attempt's state or starting the queue.
+    private var activeDownloads: [String: UUID] = [:]
+    private let session: URLSession
     private var cancellables = Set<AnyCancellable>()
     private var isProcessingQueue = false
     
@@ -49,7 +55,10 @@ class ModelDownloadService: ObservableObject {
         )
     ]
     
-    private init() {}
+    /// Internal (not private) so tests can supply a stubbed session.
+    init(session: URLSession = .shared) {
+        self.session = session
+    }
     
     // MARK: - Public Methods
     
@@ -107,12 +116,16 @@ class ModelDownloadService: ObservableObject {
     }
     
     private func startDownload(config: ModelDownloadConfig, modelFilename: String) async {
+        let attempt = UUID()
+        activeDownloads[modelFilename] = attempt
         downloadingModels.insert(modelFilename)
         downloadProgress[modelFilename] = 0.0
         downloadErrors.removeValue(forKey: modelFilename)
         
         do {
-            try await performDownload(config: config, modelFilename: modelFilename)
+            try await performDownload(config: config, modelFilename: modelFilename, attempt: attempt)
+            guard activeDownloads[modelFilename] == attempt else { return }
+            activeDownloads.removeValue(forKey: modelFilename)
             
             // Download completed successfully
             downloadingModels.remove(modelFilename)
@@ -130,11 +143,13 @@ class ModelDownloadService: ObservableObject {
             await processNextInQueue()
             
         } catch {
+            // A cancelled (or since restarted) attempt: cancelDownload already
+            // cleared its state and moved the queue on. Touch nothing.
+            guard activeDownloads[modelFilename] == attempt else { return }
+            activeDownloads.removeValue(forKey: modelFilename)
             // Download failed
             downloadingModels.remove(modelFilename)
             downloadProgress.removeValue(forKey: modelFilename)
-            // A user cancel lands here too (URLError.cancelled). cancelDownload has
-            // already cleared this model's state; don't report it as a failure.
             if !Self.isCancellation(error) {
                 downloadErrors[modelFilename] = error.localizedDescription
             }
@@ -159,6 +174,7 @@ class ModelDownloadService: ObservableObject {
     }
     
     func cancelDownload(_ modelFilename: String) {
+        activeDownloads.removeValue(forKey: modelFilename)
         // If it's currently downloading
         if let task = downloadTasks[modelFilename] {
             task.cancel()
@@ -208,7 +224,7 @@ class ModelDownloadService: ObservableObject {
         return nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
     }
     
-    private func performDownload(config: ModelDownloadConfig, modelFilename: String) async throws {
+    private func performDownload(config: ModelDownloadConfig, modelFilename: String, attempt: UUID) async throws {
         guard let url = URL(string: config.downloadURL) else {
             throw ModelDownloadError.invalidURL
         }
@@ -230,7 +246,7 @@ class ModelDownloadService: ObservableObject {
         
         // Stream the download straight to disk. Never buffer the whole (multi-GB) model in RAM.
         let (tempFileURL, response) = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(URL, URLResponse?), Error>) in
-            let task = URLSession.shared.downloadTask(with: url) { location, response, error in
+            let task = session.downloadTask(with: url) { location, response, error in
                 if let error = error {
                     continuation.resume(throwing: error)
                     return
@@ -261,6 +277,12 @@ class ModelDownloadService: ObservableObject {
             }
         }
 
+        // Cancelled after the bytes arrived: don't install the file.
+        guard activeDownloads[modelFilename] == attempt else {
+            try? FileManager.default.removeItem(at: tempFileURL)
+            throw CancellationError()
+        }
+
         // Check response
         guard let httpResponse = response as? HTTPURLResponse,
               (200...299).contains(httpResponse.statusCode) else {
@@ -281,8 +303,10 @@ class ModelDownloadService: ObservableObject {
             try? await Task.sleep(nanoseconds: 100_000_000) // 0.1 seconds
         }
         
-        // Clean up task reference
-        downloadTasks.removeValue(forKey: modelFilename)
+        // Clean up task reference, unless a newer attempt has replaced it
+        if downloadTasks[modelFilename] === task {
+            downloadTasks.removeValue(forKey: modelFilename)
+        }
     }
     
 }
