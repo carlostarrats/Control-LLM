@@ -73,16 +73,13 @@ struct Control_LLMApp: App {
             }
         }
         .onChange(of: scenePhase) { oldPhase, newPhase in
-            switch newPhase {
-            case .active:
-                NSLog("App is active")
-            case .inactive, .background:
-                NSLog("App is inactive or in background - cleaning up model state.")
+            // Only a real move to the background frees the model. `.inactive` also
+            // fires for Control Center, notification banners, the app switcher and
+            // Face ID; unloading then killed answers in progress for no reason.
+            if newPhase == .background {
                 Task {
                     await HybridLLMService.shared.handleEnteredBackground()
                 }
-            @unknown default:
-                NSLog("Unknown scene phase")
             }
         }
     }
