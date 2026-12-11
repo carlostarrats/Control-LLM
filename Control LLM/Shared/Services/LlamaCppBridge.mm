@@ -17,6 +17,7 @@
 static bool s_metal_compilation_in_progress = false;
 static bool s_metal_compilation_complete = false;
 static void* s_metal_backend = nullptr;
+static void bridge_wait_for_metal_compilation(void);
 
 #if __has_include("llama.h")
 #include "llama.h"
@@ -124,31 +125,23 @@ static inline bool should_skip_token(const struct llama_vocab * vocab, llama_tok
     return false;
 }
 
-// Helper function to determine if a model is slow based on filename patterns
-static bool isSlowModel(const char* model_path) {
-    if (!model_path) return false;
-    
-    std::string path(model_path);
-    std::string filename = path.substr(path.find_last_of("/") + 1);
-    
-    // Convert to lowercase for case-insensitive comparison
-    std::transform(filename.begin(), filename.end(), filename.begin(), ::tolower);
-    
-    // Known slow models that need optimization
-    return (filename.find("gemma-3n") != std::string::npos ||
-            filename.find("phi-3") != std::string::npos ||
-            filename.find("phi-4") != std::string::npos ||
-            filename.find("qwen3") != std::string::npos);
+// True for ASCII-style special tags like <|...|>. Takes the piece as a
+// std::string: llama_token_to_piece does not NUL-terminate its buffer, so C
+// string functions on that buffer would read past the piece.
+static inline bool piece_looks_like_special(const std::string & piece) {
+    return piece.find("<|") != std::string::npos && piece.find("|>") != std::string::npos;
 }
 
-static inline bool piece_looks_like_special(const char * piece, int32_t nbytes) {
-    if (!piece || nbytes <= 0) return false;
-    // Detect ASCII-style tags like <|...|>
-    if (strstr(piece, "<|") != NULL && strstr(piece, "|>") != NULL) {
-        return true;
-    }
-    // Remove only ASCII-style special tags, leave other text intact
-    return false;
+// The text of `token`, sized to fit (a piece can exceed any fixed buffer).
+static std::string bridge_token_piece(const struct llama_vocab * vocab, llama_token token) {
+    char small[256];
+    int32_t n = llama_token_to_piece(vocab, token, small, (int32_t)sizeof(small), 0, true);
+    if (n >= 0) return std::string(small, (size_t)n);
+    std::string big((size_t)-n, '\0');
+    n = llama_token_to_piece(vocab, token, &big[0], (int32_t)big.size(), 0, true);
+    if (n < 0) return std::string();
+    big.resize((size_t)n);
+    return big;
 }
 
 // Forward logging from llama.cpp into NSLog so we can see model load errors
@@ -161,28 +154,6 @@ static void bridge_llama_log_callback(enum ggml_log_level level, const char * te
         message = [message stringByTrimmingCharactersInSet:[NSCharacterSet newlineCharacterSet]];
         NSLog(@"llama[%d]: %@", (int)level, message);
     }
-}
-
-int llm_bridge_apply_chat_template(const char* system_msg, const char* user_msg, char* out_buf, int out_buf_len, bool add_assistant_start) {
-    if (!out_buf || out_buf_len <= 1) return 0;
-    // s_model can be freed by a concurrent load/free; hold the mutex while using it.
-    pthread_mutex_lock(&s_bridge_mutex);
-    const char * tmpl = s_model ? llama_model_chat_template(s_model, NULL) : NULL;
-    if (!tmpl) {
-        pthread_mutex_unlock(&s_bridge_mutex);
-        return 0; // no model or no template available
-    }
-    struct llama_chat_message msgs[2];
-    size_t n = 0;
-    if (system_msg && system_msg[0] != '\0') {
-        msgs[n++] = { "system", system_msg };
-    }
-    if (user_msg && user_msg[0] != '\0') {
-        msgs[n++] = { "user", user_msg };
-    }
-    int32_t written = llama_chat_apply_template(tmpl, msgs, n, add_assistant_start, out_buf, (int32_t)out_buf_len);
-    pthread_mutex_unlock(&s_bridge_mutex);
-    return (int)written;
 }
 
 int llm_bridge_apply_chat_template_messages(const char* const* roles, const char* const* contents, int n_messages, bool add_assistant_start, char* out_buf, int out_buf_len) {
@@ -200,25 +171,32 @@ int llm_bridge_apply_chat_template_messages(const char* const* roles, const char
         // Fallback template for models without built-in templates
         // Note: This is a reference template, not used in the current implementation
         
-        // Simple fallback implementation for models without templates
-        int written = 0;
+        // Simple fallback for models without a built-in template. Built in a
+        // std::string so an oversized prompt can't write past out_buf; like
+        // llama_chat_apply_template, returns the negative required size if
+        // out_buf is too small.
+        std::string text;
         for (int i = 0; i < n_messages; ++i) {
             const char* role = roles[i] ? roles[i] : "";
             const char* content = contents[i] ? contents[i] : "";
             
             if (strcmp(role, "system") == 0) {
-                written += snprintf(out_buf + written, out_buf_len - written, "<|system|>\n%s\n", content);
+                text += "<|system|>\n"; text += content; text += "\n";
             } else if (strcmp(role, "user") == 0) {
-                written += snprintf(out_buf + written, out_buf_len - written, "<|user|>\n%s", content);
+                text += "<|user|>\n"; text += content;
             }
         }
         
         if (add_assistant_start) {
-            written += snprintf(out_buf + written, out_buf_len - written, "<|assistant|>\n");
+            text += "<|assistant|>\n";
         }
         
         pthread_mutex_unlock(&s_bridge_mutex);
-        return written;
+        if (text.size() >= (size_t)out_buf_len) {
+            return -(int)(text.size() + 1);
+        }
+        memcpy(out_buf, text.c_str(), text.size() + 1);
+        return (int)text.size();
     }
 
     // Allocate a temporary vector of llama_chat_message
@@ -239,7 +217,7 @@ void* llm_bridge_load_model(const char* model_path) {
     NSLog(@"LlamaCppBridge: Loading model (real) from %s", model_path);
     
     // Wait for background Metal compilation to complete if it's still running
-    llm_bridge_wait_for_metal_compilation();
+    bridge_wait_for_metal_compilation();
     
     // CRASH FIX: Thread-safe model loading with mutex protection
     pthread_mutex_lock(&s_bridge_mutex);
@@ -419,138 +397,6 @@ void llm_bridge_free_context(void* context) {
     pthread_mutex_unlock(&s_bridge_mutex);
 }
 
-int llm_bridge_generate_text(void* context, const char* prompt, char* output, int max_length) {
-    if (!context || !prompt || !output || max_length <= 1) return 0;
-
-    struct llama_context * ctx = (struct llama_context *) context;
-    struct llama_model   * model = s_model;
-    if (!model) return 0;
-
-    const struct llama_vocab * vocab = llama_model_get_vocab(model);
-    if (!vocab) return 0;
-
-    // Unified path for all models
-    
-    // 1) Tokenize prompt with model-specific parameters
-            const int32_t max_prompt_tokens = 4096; // Increased from 1024 to handle larger prompts
-        llama_token prompt_tokens[max_prompt_tokens];
-    int32_t n_prompt;
-    
-    // Standard models: use normal special token handling
-    n_prompt = llama_tokenize(
-        vocab,
-        prompt,
-        (int32_t)strlen(prompt),
-        prompt_tokens,
-        max_prompt_tokens,
-        /*add_special*/ true,
-        /*parse_special*/ true
-    );
-    
-    if (n_prompt <= 0) return 0;
-
-    // 2) Build batch for prompt (compute logits for last token)
-    struct llama_batch batch = llama_batch_get_one(prompt_tokens, n_prompt);
-    if (batch.logits && n_prompt > 0) {
-        memset(batch.logits, 0, (size_t)n_prompt);
-        batch.logits[n_prompt - 1] = 1;
-    }
-    if (llama_decode(ctx, batch) != 0) {
-        return 0;
-    }
-
-    // 3) Greedy sampler (robust vs chain asserts)
-    const int max_new_tokens = 512; // allow full responses
-    int out_len = 0;
-    char piece_buf[256];
-    std::string stream_buf; // accumulate to strip tags across piece boundaries
-
-    // Build sampler chain with conservative decoding for stability on small R1-distill models
-    struct llama_sampler_chain_params sparams = llama_sampler_chain_default_params();
-    struct llama_sampler * smpl = llama_sampler_chain_init(sparams);
-    if (!smpl) {
-        NSLog(@"LlamaCppBridge: Failed to initialize streaming sampler chain");
-        return 0;
-    }
-    
-    // Tighter decoding for small DeepSeek-R1-distill models
-    llama_sampler_chain_add(smpl, llama_sampler_init_top_k(20));
-    llama_sampler_chain_add(smpl, llama_sampler_init_top_p(0.70f, 1));
-    llama_sampler_chain_add(smpl, llama_sampler_init_min_p(0.05f, 1));
-    llama_sampler_chain_add(smpl, llama_sampler_init_typical(0.70f, 1));
-    llama_sampler_chain_add(smpl, llama_sampler_init_temp(0.20f));
-    // chain MUST end with a selection sampler
-    llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
-    
-    // Verify the chain has at least one sampler
-    if (llama_sampler_chain_n(smpl) == 0) {
-        NSLog(@"LlamaCppBridge: Streaming sampler chain is empty after initialization");
-        llama_sampler_free(smpl);
-        return 0;
-    }
-
-    for (int t = 0; t < max_new_tokens; ++t) {
-        // Before sampling, fetch logits distribution for safety
-        // llama.cpp sampler API computes internally; we just ensure it has prior decode
-        llama_token next_id = llama_sampler_sample(smpl, ctx, /*idx*/ -1);
-        // Guard against invalid selection
-        if (next_id < 0) break;
-        llama_sampler_accept(smpl, next_id);
-
-        // stop on end tokens
-        if (next_id == llama_vocab_eos(vocab) || next_id == llama_vocab_eot(vocab)) {
-            break;
-        }
-
-        if (!should_skip_token(vocab, next_id)) {
-            // detokenize piece and append to output
-            int32_t nbytes = llama_token_to_piece(
-                vocab,
-                next_id,
-                piece_buf,
-                (int32_t)sizeof(piece_buf),
-                /*lstrip*/ 0,
-                /*special*/ true
-            );
-            if (nbytes > 0 && !piece_looks_like_special(piece_buf, nbytes)) {
-                if (out_len + nbytes >= max_length - 1) {
-                    nbytes = (max_length - 1) - out_len;
-                }
-                memcpy(output + out_len, piece_buf, (size_t)nbytes);
-                out_len += nbytes;
-                output[out_len] = '\0';
-            }
-        }
-
-        // 4) Decode the sampled token to advance context
-        llama_token cur = next_id;
-        struct llama_batch next_batch = llama_batch_get_one(&cur, 1);
-        if (next_batch.logits) {
-            next_batch.logits[0] = 1;
-        }
-        if (llama_decode(ctx, next_batch) != 0) {
-            break;
-        }
-    }
-
-    llama_sampler_free(smpl);
-    return out_len;
-}
-
-int llm_bridge_generate_token(void* context, char* token, int max_token_length) {
-    // For real streaming, implement incremental sampling; placeholder for now.
-    const char* dummy = "token";
-    int len = (int)strlen(dummy);
-    if (len >= max_token_length) len = max_token_length - 1;
-    strncpy(token, dummy, len);
-    token[len] = '\0';
-    return len;
-}
-
-void llm_bridge_reset_context(void* context) {
-    // Optionally reset KV cache if needed
-}
-
 int llm_bridge_get_context_size(void* context) {
     pthread_mutex_lock(&s_bridge_mutex);
     int n_ctx = (context && context == s_ctx) ? (int)llama_n_ctx(s_ctx) : 0;
@@ -683,7 +529,6 @@ void llm_bridge_generate_stream_block(void* context, const char* model_name, con
         }
     }
     
-    char piece_buf[256];
     
     for (int t = 0; smpl && t < budget; ++t) {
         if (s_generation_cancelled.load()) {
@@ -704,9 +549,8 @@ void llm_bridge_generate_stream_block(void* context, const char* model_name, con
         }
         
         if (!should_skip_token(vocab, next_id)) {
-            int32_t nbytes = llama_token_to_piece(vocab, next_id, piece_buf, (int32_t)sizeof(piece_buf), 0, true);
-            if (nbytes > 0 && !piece_looks_like_special(piece_buf, nbytes)) {
-                std::string piece(piece_buf, (size_t)nbytes);
+            std::string piece = bridge_token_piece(vocab, next_id);
+            if (!piece.empty() && !piece_looks_like_special(piece)) {
                 callback(piece.c_str());
                 tokens_generated++;
             }
@@ -888,18 +732,8 @@ void llm_bridge_preload_metal_shaders(void) {
     NSLog(@"LlamaCppBridge: Metal shader compilation completed");
 }
 
-// Check if Metal compilation is in progress
-bool llm_bridge_is_metal_compilation_in_progress(void) {
-    return s_metal_compilation_in_progress;
-}
-
-// Check if Metal compilation is complete
-bool llm_bridge_is_metal_compilation_complete(void) {
-    return s_metal_compilation_complete;
-}
-
 // Wait for Metal compilation to complete (with timeout)
-void llm_bridge_wait_for_metal_compilation(void) {
+static void bridge_wait_for_metal_compilation(void) {
     NSLog(@"LlamaCppBridge: Checking Metal compilation status - Complete: %d, In Progress: %d", 
           s_metal_compilation_complete, s_metal_compilation_in_progress);
     
@@ -932,9 +766,4 @@ void llm_bridge_wait_for_metal_compilation(void) {
     } else {
         NSLog(@"LlamaCppBridge: ⚠️ Timeout waiting for Metal compilation after %d seconds", waited / 10);
     }
-}
-
-// Get the pre-compiled Metal backend (if available)
-void* llm_bridge_get_metal_backend(void) {
-    return s_metal_backend;
 }
