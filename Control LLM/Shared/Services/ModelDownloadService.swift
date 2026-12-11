@@ -133,7 +133,11 @@ class ModelDownloadService: ObservableObject {
             // Download failed
             downloadingModels.remove(modelFilename)
             downloadProgress.removeValue(forKey: modelFilename)
-            downloadErrors[modelFilename] = error.localizedDescription
+            // A user cancel lands here too (URLError.cancelled). cancelDownload has
+            // already cleared this model's state; don't report it as a failure.
+            if !Self.isCancellation(error) {
+                downloadErrors[modelFilename] = error.localizedDescription
+            }
             
             // Process next in queue even if this one failed
             await processNextInQueue()
@@ -196,6 +200,13 @@ class ModelDownloadService: ObservableObject {
     }
     
     // MARK: - Private Methods
+    
+    nonisolated static func isCancellation(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if let urlError = error as? URLError, urlError.code == .cancelled { return true }
+        let nsError = error as NSError
+        return nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
+    }
     
     private func performDownload(config: ModelDownloadConfig, modelFilename: String) async throws {
         guard let url = URL(string: config.downloadURL) else {
