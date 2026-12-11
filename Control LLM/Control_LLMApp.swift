@@ -9,36 +9,6 @@ import SwiftUI
 import os.log
 import AppIntents
 
-// MARK: - Performance Optimization: Lazy Service Manager
-class LazyServiceManager {
-    static let shared = LazyServiceManager()
-    
-    private var services: [String: Any] = [:]
-    private let serviceQueue = DispatchQueue(label: "com.controlllm.services", attributes: .concurrent)
-    
-    private init() {}
-    
-    func getService<T>(_ type: T.Type) -> T {
-        let key = String(describing: type)
-        
-        return serviceQueue.sync {
-            if let service = services[key] as? T {
-                return service
-            }
-            
-            let service = createService(type)
-            services[key] = service
-            return service
-        }
-    }
-    
-    private func createService<T>(_ type: T.Type) -> T {
-        // This would need to be implemented based on your specific service types
-        // For now, return a placeholder
-        fatalError("Service creation not implemented for \(type)")
-    }
-}
-
 // MARK: - Console Flooding Prevention
 #if DEBUG
 private func disableConsoleFlooding() {
