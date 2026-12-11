@@ -8,7 +8,6 @@
 
 /* Begin PBXBuildFile section */
 		582A7FDF2E4E65D80050D30B /* Lottie in Frameworks */ = {isa = PBXBuildFile; productRef = 582A7FDE2E4E65D80050D30B /* Lottie */; };
-		588A2AD72E452B9700F3091C /* ChatViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 588A2AD62E452B9500F3091C /* ChatViewModel.swift */; };
 		58B6D72F2E50FCB000120EAF /* llama.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = LLAMA_XCFRAMEWORK /* llama.xcframework */; };
 		58B6D7302E50FCB000120EAF /* llama.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = LLAMA_XCFRAMEWORK /* llama.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		58CD8A9D2E368C20006A68FD /* Liquid in Frameworks */ = {isa = PBXBuildFile; productRef = 58CD8A9C2E368C20006A68FD /* Liquid */; };
@@ -50,7 +49,6 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		588A2AD62E452B9500F3091C /* ChatViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatViewModel.swift; sourceTree = "<group>"; };
 		58CD8B0E2E369FEE006A68FD /* IBMPlexMono-Bold.otf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "IBMPlexMono-Bold.otf"; sourceTree = "<group>"; };
 		58CD8B0F2E369FEE006A68FD /* IBMPlexMono-Medium.otf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "IBMPlexMono-Medium.otf"; sourceTree = "<group>"; };
 		58CD8B102E369FEE006A68FD /* IBMPlexMono-Regular.otf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "IBMPlexMono-Regular.otf"; sourceTree = "<group>"; };
@@ -125,7 +123,6 @@
 		58E7B4B32E347AF100713E9B = {
 			isa = PBXGroup;
 			children = (
-				588A2AD62E452B9500F3091C /* ChatViewModel.swift */,
 				58CD8B0E2E369FEE006A68FD /* IBMPlexMono-Bold.otf */,
 				58CD8B0F2E369FEE006A68FD /* IBMPlexMono-Medium.otf */,
 				58CD8B102E369FEE006A68FD /* IBMPlexMono-Regular.otf */,
@@ -306,7 +303,6 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				588A2AD72E452B9700F3091C /* ChatViewModel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

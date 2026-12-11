@@ -10,7 +10,6 @@ import SwiftUI
 
 struct RootChatView: View {
     @StateObject private var chat = ChatSessionViewModel()
-    @StateObject private var mainVM = MainViewModel()
     @State private var input: String = ""
     @State private var showSettings = false
     @State private var showScreensaver = false
@@ -70,6 +69,8 @@ struct RootChatView: View {
             }
         }
         .preferredColorScheme(.dark)
+        // Load the selected model up front so the first answer starts quickly.
+        .task { await HybridLLMService.shared.preloadSelectedModel() }
         .fullScreenCover(isPresented: $showScreensaver) {
             ZStack {
                 Color.black.ignoresSafeArea()
@@ -80,7 +81,7 @@ struct RootChatView: View {
             .onTapGesture { showScreensaver = false }
         }
         .sheet(isPresented: $showSettings) {
-            SettingsView(showingTextModal: .constant(false), mainViewModel: mainVM)
+            SettingsView()
                 .environmentObject(colorManager)
                 .presentationDragIndicator(.visible)
         }

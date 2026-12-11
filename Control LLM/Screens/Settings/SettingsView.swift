@@ -1,8 +1,6 @@
 import SwiftUI
 
 struct SettingsView: View {
-    @Binding var showingTextModal: Bool
-    @ObservedObject var mainViewModel: MainViewModel
     @Environment(\.dismiss) private var dismiss
     
     // Sheet state variables
@@ -45,7 +43,7 @@ struct SettingsView: View {
                         .padding(.horizontal, 20)
                         
                         // System Information Section
-                        SystemInfoView(mainViewModel: mainViewModel)
+                        SystemInfoView()
                             .padding(.horizontal, 20)
                             .padding(.top, 40)
                             .padding(.bottom, 60)
@@ -171,7 +169,7 @@ struct ToastView: View {
 }
 
 struct SystemInfoView: View {
-    @ObservedObject var mainViewModel: MainViewModel
+    @ObservedObject private var engine = HybridLLMService.shared
     @State private var modelManager = ModelManager.shared
     
     var body: some View {
@@ -296,10 +294,12 @@ struct SystemInfoView: View {
         }
     }
     
+    private var isProcessing: Bool { engine.generationState != .idle }
+
     private var statusText: String {
-        if mainViewModel.llm.isProcessing {
+        if isProcessing {
             return NSLocalizedString("Processing", comment: "System status when processing")
-        } else if mainViewModel.llm.modelLoaded {
+        } else if engine.isModelLoaded {
             return NSLocalizedString("Operational", comment: "System status when model is loaded")
         } else {
             return NSLocalizedString("Standby", comment: "System status when model is not loaded")
@@ -307,9 +307,9 @@ struct SystemInfoView: View {
     }
     
     private var statusColor: Color {
-        if mainViewModel.llm.isProcessing {
+        if isProcessing {
             return ColorManager.shared.orangeColor
-        } else if mainViewModel.llm.modelLoaded {
+        } else if engine.isModelLoaded {
             return Color(hex: "#3EBBA5") // Success color - green
         } else {
             return ColorManager.shared.greyTextColor // Grey for disconnected
@@ -321,9 +321,9 @@ struct SystemInfoView: View {
     @State private var thermalStateText: String = NSLocalizedString("Calculating...", comment: "Status while calculating thermal state")
     
     private func updateResourceInfo() {
-        // Response Latency - show average from chatViewModel
-        if mainViewModel.llm.averageResponseDuration > 0 {
-            responseLatency = String(format: NSLocalizedString("%.0f ms avg", comment: "Average response time format"), mainViewModel.llm.averageResponseDuration * 1000)
+        // Response Latency - average answer time recorded by HybridLLMService
+        if engine.averageResponseDuration > 0 {
+            responseLatency = String(format: NSLocalizedString("%.0f ms avg", comment: "Average response time format"), engine.averageResponseDuration * 1000)
         } else {
             responseLatency = NSLocalizedString("No data yet", comment: "Response latency when no data available")
         }

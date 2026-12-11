@@ -439,11 +439,10 @@ struct FirstRunSetupView: View {
         }
         .fullScreenCover(isPresented: $showMainApp) {
             BackgroundSecurityView {
-                MainView()
+                RootChatView()
                     .environmentObject(ColorManager.shared)
                     .onAppear {
                         ColorManager.shared.refreshColors()
-                        debugPrint("MainView appeared!", category: .ui)
                     }
             }
         }

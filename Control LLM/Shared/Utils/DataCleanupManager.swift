@@ -126,7 +126,7 @@ class DataCleanupManager {
     
     private func clearConversationData() {
         
-        // Clear ChatViewModel data
+        // Clears the chat screen (ChatSessionViewModel observes this)
         NotificationCenter.default.post(name: .clearAllConversationData, object: nil)
         
         // Clear any cached conversation data
@@ -335,23 +335,6 @@ class DataCleanupManager {
         
     }
     
-}
-
-// MARK: - ChatViewModel Integration
-
-extension ChatViewModel {
-    /// Clears all conversation data when cleanup is requested
-    func clearAllConversationData() {
-        DispatchQueue.main.async {
-            // self.transcript = "" // REMOVED: Don't clear transcript in clearAllConversationData
-            self.messageHistory = []
-            self.lastSentMessage = nil
-            // Conversation count will be reset by ChatViewModel's clearAllConversationData method
-            
-            // Clear any cached data (handled by ChatViewModel's clearAllConversationData method)
-            
-        }
-    }
 }
 
 // MARK: - Performance Optimization: Incremental Cleanup System
