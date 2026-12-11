@@ -1,5 +1,10 @@
 # UI Rebuild Implementation Plan (Plan 2)
 
+> **Update 2026-12-11:** Task 8 (delete old UI) is done on `fix/audit-2026-12-11`.
+> `ChatMessage` lives in `Shared/Utils/ChatMessage.swift`, `ensureModelStateIsClean()`
+> is now `handleEnteredBackground()` (called on `.background` only), and the
+> engine API is described in `2026-07-09-STATUS-and-next.md` → "Engine architecture".
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or executing-plans. Steps use checkbox (`- [ ]`) syntax.
 
 **Goal:** Replace the chat UI with a minimalist design — chat is home; one question + one answer on screen (plain text, no bubbles, no history); Settings is a swipe-up bottom sheet; the visualizer becomes an opt-in energy-efficient screensaver — while keeping the (already-hardened) engine/service layer untouched.

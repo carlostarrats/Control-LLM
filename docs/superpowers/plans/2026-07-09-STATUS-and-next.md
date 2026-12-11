@@ -1,6 +1,7 @@
 # Control LLM Rebuild — Status & Next Steps
 
-_Snapshot at pause on 2026-07-09. Branch: `engine-hardening` (all local, NOT pushed)._
+_Snapshot at pause on 2026-07-09, updated 2026-12-11 for the audit fixes on
+`fix/audit-2026-12-11` (based on `engine-hardening`; all local, not pushed)._
 
 Read alongside: the spec (`../specs/2026-07-09-control-llm-rebuild-design.md`),
 Plan 1 (`2026-07-09-engine-hardening.md`), Plan 2 (`2026-07-09-ui-rebuild.md`).
@@ -24,6 +25,36 @@ Plan 1 (`2026-07-09-engine-hardening.md`), Plan 2 (`2026-07-09-ui-rebuild.md`).
   `QuestionAnswerView.swift`, `ChatInputBar.swift`, `DottedGear.swift`,
   `DottedIcons.swift` (ArrowUpShape/PlusShape/PaperclipShape + `.dotted()` helper).
 
+- **Audit fixes (2026-12-11, `fix/audit-2026-12-11`):** fixes for
+  `Cleanup Reports 2026-12-11/Control LLM.md`. Engine now has one owner (see
+  "Engine architecture" below); errors reach the UI; thinking-tag filter no longer
+  skips decode; context window enforced; Stop no longer unloads; unload only on
+  `.background`. Old UI deleted (Plan 2 Task 8 done): `MainView`, `TextModalView`,
+  `SettingsModalView`, `MainViewModel`, root `ChatViewModel`; first run opens
+  `RootChatView`; Settings system info reads `HybridLLMService`. Ollama path and
+  in-app test harnesses removed. Unit tests: `Control LLMTests` (fake engine, no model).
+  Not yet checked with a real model on device.
+
+## Engine architecture (current)
+
+- `LLMService` (`Shared/Services/LLMService.swift`) is the only owner of the llama.cpp
+  model/context pointers. Every bridge call that touches them runs on one serial
+  queue, so frees never overlap a generation. `generate` returns an
+  `AsyncThrowingStream` consumed in order; dropping/cancelling it cancels the run.
+  Cancel only sets the bridge's atomic flag (never blocks, never frees).
+- `HybridLLMService` (`@MainActor`) is the app's entry point and holds the state
+  machines (model: unloaded/loading/loaded/unloading; generation:
+  idle/loading/generating/stopping). Loads, unloads and generations run one at a
+  time behind an async lock and throw their errors to the caller. It preloads on
+  `modelDidChange` and unloads in `handleEnteredBackground()`.
+- `ChatSessionViewModel`: idle/generating/stopping + a run number per send; Send is
+  refused until a Stop finishes; stale runs' tokens are ignored.
+- Bridge (`LlamaCppBridge.mm`) checks every context/model pointer against the live
+  `s_ctx`/`s_model` under its mutex, enforces n_ctx (prompt + answer must fit;
+  small models have 1,024 tokens), and reports failures as `__...__` markers mapped
+  to `LLMServiceError` (`BridgeMarker` in LLMService). It emits raw pieces;
+  reasoning-tag stripping and UTF-8 reassembly are in Swift (`ModelOutputFilter`).
+
 ## 🔴 Open design decisions (need user input before building)
 
 1. **Attach icon:** the dotted paperclip looks bad (interlocking loops turn to mush
@@ -42,13 +73,8 @@ Plan 1 (`2026-07-09-engine-hardening.md`), Plan 2 (`2026-07-09-ui-rebuild.md`).
 
 - **Screensaver (Task 7):** still a stub. Wire `VisualizerTabView` behind the
   top-left toggle; make it energy-efficient (Metal `.flowing`, cap particle fps).
-- **Settings sheet polish (Task 6):** currently presents the existing `SettingsView`
-  via a temporary `MainViewModel()` instance held in `RootChatView` (only to feed
-  `SystemInfoView`). Decouple `SystemInfoView` from `MainViewModel` later.
-- **Delete old UI (Task 8):** `MainView.swift`, `TextModalView.swift`,
-  `SettingsModalView.swift`, `MainViewModel.swift`, root `ChatViewModel.swift`,
-  and rewire any references (Intents/Shortcuts/Voice). NOT started — old files
-  still on disk.
+- **Settings sheet polish (Task 6):** `SettingsView` is presented as-is; its
+  `SystemInfoView` now reads `HybridLLMService` (no `MainViewModel`).
 - **File attach (Task 9):** not wired (`onAttach` is a no-op).
 - **Wire a real model / verify inference:** no model ships in the app; download a
   small one in the sim to see a real answer stream in (also validates the Plan 1
@@ -60,10 +86,13 @@ Plan 1 (`2026-07-09-engine-hardening.md`), Plan 2 (`2026-07-09-ui-rebuild.md`).
   LFM2-1.2B / SmolLM3-3B / Qwen3-4B to `ModelDownloadService`; retire SmolLM2;
   unify the two haptic implementations (`FeedbackService` vs `HapticManager`) and
   add feedback at key moments. Also the deferred Plan 1 items: image-OCR result
-  discarded, PDF/image security-validation dead code, cert-pinning cleanup,
-  test suites shipping in the app target.
+  discarded, PDF/image security-validation dead code, cert-pinning cleanup.
+- **Context size:** small models get n_ctx 1,024 (`llm_bridge_create_context`), so
+  prompt + answer is capped there; raising it costs KV-cache memory. Long pastes
+  now get a "too long" error instead of a blank answer.
 
 ## Git
 
-14 commits on `engine-hardening` ahead of `Release-1.48`, all local. Not pushed.
+14 commits on `engine-hardening` ahead of `Release-1.48`; audit fixes on
+`fix/audit-2026-12-11` on top. All local, not pushed.
 Per user's `.cursorrules`: commit only when asked; never on a release branch.
