@@ -66,18 +66,25 @@ struct UTF8StreamDecoder {
     }
 }
 
-/// Hides reasoning blocks such as `<think>…</think>` from streamed text, even
-/// when a tag is split across pieces. Text that could still turn out to be the
-/// start of a tag is held back until it can be decided. A stray closing tag is
-/// dropped; an unclosed block hides everything after its opening tag.
+/// Hides `<think>…</think>` and `<thinking>…</thinking>` blocks from streamed
+/// text, even when a tag is split across pieces. Text that could still turn out
+/// to be the start of a tag is held back until it can be decided. A stray
+/// closing tag is dropped. A block that never closes is not hidden after all:
+/// at the end of the stream its text (opening tag included) is released, so a
+/// model that writes "<think>" in passing can't swallow the rest of its answer.
+///
+/// Only these two names: other words ("analysis", "process"…) are ordinary
+/// enough that a model may write them as tags in a real answer.
 struct ReasoningTagFilter {
-    static let tagNames = ["think", "thinking", "reasoning", "internal", "reflection", "analysis", "process", "thought"]
+    static let tagNames = ["think", "thinking"]
     private static let openTags = tagNames.map { "<\($0)>" }
     private static let closeTags = tagNames.map { "</\($0)>" }
 
     private var pending = ""
     /// The closing tag we are waiting for while inside a hidden block.
     private var hiddenUntil: String?
+    /// Everything withheld since the open block's opening tag, released if it never closes.
+    private var hiddenText = ""
 
     mutating func feed(_ text: String) -> String {
         pending += text
@@ -87,10 +94,13 @@ struct ReasoningTagFilter {
                 if let range = pending.range(of: close) {
                     pending = String(pending[range.upperBound...])
                     hiddenUntil = nil
+                    hiddenText = ""
                     continue
                 }
                 // Keep only a tail that could be the start of the closing tag.
-                pending = Self.longestSuffix(of: pending, thatPrefixes: [close])
+                let tail = Self.longestSuffix(of: pending, thatPrefixes: [close])
+                hiddenText += pending.dropLast(tail.count)
+                pending = tail
                 return output
             }
 
@@ -104,6 +114,7 @@ struct ReasoningTagFilter {
 
             if let i = Self.openTags.firstIndex(where: { rest.hasPrefix($0) }) {
                 hiddenUntil = Self.closeTags[i]
+                hiddenText = Self.openTags[i]
                 pending = String(rest.dropFirst(Self.openTags[i].count))
             } else if let close = Self.closeTags.first(where: { rest.hasPrefix($0) }) {
                 pending = String(rest.dropFirst(close.count))
@@ -119,10 +130,10 @@ struct ReasoningTagFilter {
         return output
     }
 
-    /// End of stream: release held-back text unless it belongs to a hidden block.
+    /// End of stream: release everything held back, including an unclosed block.
     mutating func finish() -> String {
-        defer { pending = ""; hiddenUntil = nil }
-        return hiddenUntil == nil ? pending : ""
+        defer { pending = ""; hiddenUntil = nil; hiddenText = "" }
+        return hiddenText + pending
     }
 
     private static func longestSuffix(of text: String, thatPrefixes candidates: [String]) -> String {

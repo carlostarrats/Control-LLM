@@ -29,7 +29,7 @@ struct ReasoningTagFilterTests {
     }
 
     @Test func hidesEveryCharacterAtATime() {
-        let text = "A<reasoning>x < y</reasoning>B"
+        let text = "A<think>x < y</think>B"
         #expect(run(text.map(String.init)) == "AB")
     }
 
@@ -46,8 +46,17 @@ struct ReasoningTagFilterTests {
         #expect(run(["answer</think>", " done"]) == "answer done")
     }
 
-    @Test func unclosedBlockStaysHidden() {
-        #expect(run(["visible <think>never closed"]) == "visible ")
+    @Test func unclosedBlockIsReleasedAtEnd() {
+        // A stray "<think>" mid-answer must not swallow the rest of it.
+        var filter = ReasoningTagFilter()
+        #expect(filter.feed("Use the <think>") == "Use the ")
+        #expect(filter.feed(" tag, then the answer.</thi") == "")
+        #expect(filter.finish() == "<think> tag, then the answer.</thi")
+    }
+
+    @Test func onlyThinkTagsAreHidden() {
+        let text = "<analysis>a</analysis> <reasoning>b</reasoning> <process>c</process>"
+        #expect(run([text]) == text)
     }
 
     @Test func heldBackPrefixIsReleasedAtEnd() {
