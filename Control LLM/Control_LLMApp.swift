@@ -71,6 +71,7 @@ struct Control_LLMApp: App {
                         }
                 }
             }
+            .requestsAgeRangeOnOpen()
         }
         .onChange(of: scenePhase) { oldPhase, newPhase in
             // Only a real move to the background frees the model. `.inactive` also

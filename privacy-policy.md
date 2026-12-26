@@ -1,6 +1,6 @@
 # Privacy Policy for Control LLM
 
-**Last updated: September 11, 2025**
+**Last updated: December 26, 2026**
 
 ## Overview
 
@@ -11,6 +11,7 @@ Control LLM is a text-only LLM interaction app for iOS. This privacy policy expl
 ### Data You Provide
 - **Text inputs**: Messages and prompts you send to the LLM
 - **App preferences**: Settings and configurations you choose
+- **Age range**: When you open the app, it asks Apple for your age range (under 13, 13–15, 16–17, or 18 and over), as California law requires. Apple decides what to share and you can decline. The answer is stored only on your device and is never sent to us or anyone else.
 
 ### Data We Do NOT Collect
 - Personal identification information
@@ -59,7 +60,7 @@ Control LLM is a text-only LLM interaction app for iOS. This privacy policy expl
 
 ## Children's Privacy
 
-Our app is not intended for children under 13. We do not knowingly collect personal information from children under 13.
+Our app is not intended for children under 13. We do not knowingly collect personal information from children under 13. The age range Apple shares with the app stays on your device and is not sent to us.
 
 ## Changes to This Policy
 
