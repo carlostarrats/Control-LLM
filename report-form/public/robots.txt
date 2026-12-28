@@ -1,0 +1,4 @@
+# The page is kept out of search results with a noindex header and meta tag;
+# crawlers need to be able to fetch it to see that.
+User-agent: *
+Allow: /

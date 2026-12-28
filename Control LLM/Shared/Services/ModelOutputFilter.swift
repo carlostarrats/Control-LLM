@@ -14,15 +14,25 @@ import Foundation
 /// One filter per generation: feed every bridge piece, then call `finish()`.
 struct ModelOutputFilter {
     private var utf8 = UTF8StreamDecoder()
-    private var tags = ReasoningTagFilter()
+    private var tags: ReasoningTagFilter
+
+    /// `startsInReasoning`: for models that, told to skip reasoning, may reason
+    /// anyway and close it with "</think>" without ever opening it.
+    init(startsInReasoning: Bool = false) {
+        tags = ReasoningTagFilter(startsHidden: startsInReasoning)
+    }
 
     mutating func feed(_ bytes: [UInt8]) -> String {
         tags.feed(utf8.decode(bytes))
     }
 
-    /// Flushes anything held back at the end of the stream.
-    mutating func finish() -> String {
-        tags.feed(utf8.flush()) + tags.finish()
+    /// Flushes anything held back at the end of the stream. `discardHidden`:
+    /// the answer was stopped, so text still held in an unclosed reasoning
+    /// block is dropped instead of released.
+    mutating func finish(discardHidden: Bool = false) -> String {
+        let text = tags.feed(utf8.flush())
+        if discardHidden && tags.isHiding { return text }
+        return text + tags.finish()
     }
 }
 
@@ -85,6 +95,15 @@ struct ReasoningTagFilter {
     private var hiddenUntil: String?
     /// Everything withheld since the open block's opening tag, released if it never closes.
     private var hiddenText = ""
+
+    /// Starts inside a hidden block, as if "<think>" had just been read: text
+    /// up to a "</think>" is hidden, and released at the end if none comes.
+    init(startsHidden: Bool = false) {
+        if startsHidden { hiddenUntil = "</think>" }
+    }
+
+    /// Inside a hidden block that hasn't closed yet.
+    var isHiding: Bool { hiddenUntil != nil }
 
     mutating func feed(_ text: String) -> String {
         pending += text

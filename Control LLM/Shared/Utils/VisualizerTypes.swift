@@ -15,13 +15,15 @@ enum VisualizerType: Int, CaseIterable {
         }
     }
     
-    var icon: String {
+    /// Dot icon for the avatar picker (see DotIcons).
+    var dotIcon: [CGPoint] {
         switch self {
-        case .liquid: return "cpu.fill"
-        case .particle: return "cylinder.split.1x2"
-        case .flowing: return "atom"
+        case .liquid: return DotIcons.avatarLiquid
+        case .particle: return DotIcons.avatarParticle
+        case .flowing: return DotIcons.avatarFlowing
         }
     }
+
 }
 
 // MARK: - Shared Visualizer State Manager

@@ -1,3 +1,5 @@
+import Combine
+import os
 import SwiftUI
 
 struct SettingsView: View {
@@ -6,6 +8,7 @@ struct SettingsView: View {
     // Sheet state variables
     @State private var showingModels = false
     @State private var showingAppearance = false
+    @State private var showingAppIcons = false
     @State private var showingFAQ = false
     // Voice functionality removed
 
@@ -26,9 +29,15 @@ struct SettingsView: View {
             .ignoresSafeArea()
             
             VStack {
-                // Top spacing
-                Spacer()
-                    .frame(height: 40)
+                // Grab bar, same as the other sheets'
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(ColorManager.shared.whiteTextColor)
+                    .frame(width: 50, height: 6)
+                    .padding(.top, 8)
+                    .padding(.bottom, 26)
+                    // A page opened on top leaves this strip visible; one bar at a time.
+                    .opacity(showingModels || showingAppearance || showingAppIcons || showingFAQ || showingCredits ? 0 : 1)
+                    .accessibilityHidden(true)
                 
                 // Scrollable content
                 ScrollView {
@@ -56,30 +65,39 @@ struct SettingsView: View {
             }
             // Removed header overlay (grabber, title, close button)
         }
-        .fullScreenCover(isPresented: $showingModels) {
+        .sheet(isPresented: $showingModels) {
             SettingsModelsView()
+                .settingsPage()
         }
-        .fullScreenCover(isPresented: $showingAppearance) {
+        .sheet(isPresented: $showingAppearance) {
             AppearanceView()
+                .settingsPage()
         }
-        .fullScreenCover(isPresented: $showingFAQ) {
+        .sheet(isPresented: $showingAppIcons) {
+            AppIconsView()
+                .settingsPage()
+        }
+        .sheet(isPresented: $showingFAQ) {
             FAQView()
+                .settingsPage()
         }
         // Voice settings sheet removed
 
-        .fullScreenCover(isPresented: $showingCredits) {
+        .sheet(isPresented: $showingCredits) {
             CreditsView()
+                .settingsPage()
         }
     }
     
     private var settingsItems: [SettingsItem] {
         [
-            SettingsItem(title: NSLocalizedString("Models", comment: ""), symbol: "terminal", action: { showingModels = true }),
+            SettingsItem(title: NSLocalizedString("Models", comment: ""), icon: DotIcons.terminal, action: { showingModels = true }),
             // Agents removed
-            SettingsItem(title: NSLocalizedString("Appearance", comment: ""), symbol: "eye", action: { showingAppearance = true }),
-            // Voice settings removed
-            SettingsItem(title: NSLocalizedString("FAQ", comment: ""), symbol: "questionmark.circle", action: { showingFAQ = true }),
-            SettingsItem(title: NSLocalizedString("Credits", comment: ""), symbol: "text.page", action: { showingCredits = true })
+            SettingsItem(title: NSLocalizedString("Appearance", comment: ""), icon: DotIcons.eye, action: { showingAppearance = true }),
+            SettingsItem(title: NSLocalizedString("App Icons", comment: ""), icon: DotIcons.appIcon, action: { showingAppIcons = true }),
+            SettingsItem(title: NSLocalizedString("FAQ", comment: ""), icon: DotIcons.questionCircle, action: { showingFAQ = true }),
+            SettingsItem(title: NSLocalizedString("Credits", comment: ""), icon: DotIcons.page, action: { showingCredits = true }),
+            SettingsItem(title: NSLocalizedString("Report an Answer", comment: ""), icon: DotIcons.flag, action: { ReportPage.open() })
         ]
     }
 }
@@ -87,7 +105,7 @@ struct SettingsView: View {
 struct SettingsItem: Identifiable {
     let id = UUID()
     let title: String
-    let symbol: String
+    let icon: [CGPoint]
     let action: () -> Void
 }
 
@@ -99,9 +117,7 @@ struct SettingsItemView: View {
 		VStack(spacing: 0) {
 			Button(action: item.action) {
 				HStack {
-					Image(systemName: item.symbol)
-						.font(.system(size: 16, weight: .medium))
-						.foregroundColor(ColorManager.shared.whiteTextColor)
+					DotIconView(points: item.icon, color: ColorManager.shared.whiteTextColor, size: 18)
 						.frame(width: 20)
 					
 					Text(NSLocalizedString(item.title, comment: ""))
@@ -111,9 +127,7 @@ struct SettingsItemView: View {
 					
 					Spacer()
 					
-					Image(systemName: "chevron.right")
-						.font(.system(size: 12))
-						.foregroundColor(ColorManager.shared.whiteTextColor)
+					DotIconView(points: DotIcons.chevronRight, color: ColorManager.shared.whiteTextColor, size: 18)
 				}
 				.padding(.horizontal, 4)
 				.padding(.vertical, 12)
@@ -139,9 +153,7 @@ struct ToastView: View {
             
             VStack(spacing: 12) {
                 // Checkmark icon
-                Image(systemName: "checkmark")
-                    .font(.system(size: 24, weight: .medium))
-                    .foregroundColor(Color(hex: "#1D1D1D"))
+                DotIconView(points: DotIcons.checkmark, color: Color(hex: "#1D1D1D"), size: 24)
                 
                 // Message text
                 Text(message)
@@ -169,6 +181,7 @@ struct ToastView: View {
 }
 
 struct SystemInfoView: View {
+    private let ticker = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
     @ObservedObject private var engine = HybridLLMService.shared
     @State private var modelManager = ModelManager.shared
     
@@ -278,26 +291,26 @@ struct SystemInfoView: View {
                 
                 Spacer()
                 
-                Text(NSLocalizedString("1.3", comment: ""))
+                Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
                     .font(.custom("IBMPlexMono", size: 14))
                     .foregroundColor(Color(hex: "#555555"))
             }
             .background(Color(hex: "#1a1a1a").opacity(0.9))
             .cornerRadius(4)
         }
-        .onAppear {
+        .onAppear { updateResourceInfo() }
+        // Refreshes every 5 seconds while Settings is open; stops when it closes.
+        .onReceive(ticker) { _ in
             updateResourceInfo()
-            // Start timer to update thermal state and memory pressure every 5 seconds
-            Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { _ in
-                updateResourceInfo()
-            }
         }
     }
     
     private var isProcessing: Bool { engine.generationState != .idle }
 
     private var statusText: String {
-        if isProcessing {
+        if case .loading = engine.modelState {
+            return NSLocalizedString("Loading model", comment: "System status while a model loads")
+        } else if isProcessing {
             return NSLocalizedString("Processing", comment: "System status when processing")
         } else if engine.isModelLoaded {
             return NSLocalizedString("Operational", comment: "System status when model is loaded")
@@ -307,10 +320,8 @@ struct SystemInfoView: View {
     }
     
     private var statusColor: Color {
-        if isProcessing {
-            return ColorManager.shared.orangeColor
-        } else if engine.isModelLoaded {
-            return Color(hex: "#3EBBA5") // Success color - green
+        if isProcessing || engine.isModelLoaded || engine.modelState != .unloaded {
+            return ColorManager.shared.whiteTextColor
         } else {
             return ColorManager.shared.greyTextColor // Grey for disconnected
         }
@@ -323,20 +334,23 @@ struct SystemInfoView: View {
     private func updateResourceInfo() {
         // Response Latency - average answer time recorded by HybridLLMService
         if engine.averageResponseDuration > 0 {
-            responseLatency = String(format: NSLocalizedString("%.0f ms avg", comment: "Average response time format"), engine.averageResponseDuration * 1000)
+            responseLatency = String(format: NSLocalizedString("%.1f s to first word", comment: "Average time until an answer starts"), engine.averageResponseDuration)
         } else {
             responseLatency = NSLocalizedString("No data yet", comment: "Response latency when no data available")
         }
         
-        // Memory Pressure - iOS doesn't expose this directly, so we'll show available memory
-        let processInfo = ProcessInfo.processInfo
-        let physicalMemory = processInfo.physicalMemory
-        let availableMemoryGB = Double(physicalMemory) / (1024 * 1024 * 1024) // Convert to GB
-        if availableMemoryGB > 2.0 {
+        // Memory Pressure: how much more memory iOS will let this app use
+        // before closing it (a loaded model takes 1-3 GB of it).
+        let available = os_proc_available_memory()
+        let availableMemoryGB = Double(available) / (1024 * 1024 * 1024)
+        if available == 0 {
+            // No reading (the simulator reports 0).
+            memoryPressureText = NSLocalizedString("Unknown", comment: "Thermal state - unknown")
+        } else if availableMemoryGB > 1.5 {
             memoryPressureText = NSLocalizedString("Low", comment: "Memory pressure level - low")
-        } else if availableMemoryGB > 1.0 {
+        } else if availableMemoryGB > 0.75 {
             memoryPressureText = NSLocalizedString("Moderate", comment: "Memory pressure level - moderate")
-        } else if availableMemoryGB > 0.5 {
+        } else if availableMemoryGB > 0.3 {
             memoryPressureText = NSLocalizedString("High", comment: "Memory pressure level - high")
         } else {
             memoryPressureText = NSLocalizedString("Critical", comment: "Memory pressure level - critical")

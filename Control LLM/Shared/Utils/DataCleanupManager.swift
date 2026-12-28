@@ -11,6 +11,7 @@ import Security
 // MARK: - Notification Names
 extension Notification.Name {
     static let clearAllConversationData = Notification.Name("clearAllConversationData")
+    static let removeOldQuestions = Notification.Name("removeOldQuestions")
     static let clearPerformanceData = Notification.Name("clearPerformanceData")
     static let clearCoreDataCache = Notification.Name("clearCoreDataCache")
     static let clearSystemCaches = Notification.Name("clearSystemCaches")
@@ -45,15 +46,22 @@ class DataCleanupManager {
     
     private func setupCleanupTimer() {
         // Set up timer for regular cleanup checks (don't run cleanup on startup)
-        cleanupTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
-            self?.checkAndPerformCleanup()
+        // On the main run loop: the manager may first be created on a background
+        // thread, whose run loop never runs, so a timer there would never fire.
+        let timer = Timer(timeInterval: 3600, repeats: true) { [weak self] _ in
+            DispatchQueue.main.async { self?.checkAndPerformCleanup() }
         }
+        timer.tolerance = 300
+        RunLoop.main.add(timer, forMode: .common)
+        cleanupTimer = timer
     }
     
     // MARK: - Cleanup Management
     
     /// Checks if cleanup is needed and performs it
     func checkAndPerformCleanup() {
+        // Questions older than 24 hours go on every check, whenever they were asked.
+        NotificationCenter.default.post(name: .removeOldQuestions, object: nil)
         // Only run cleanup if we have a previous cleanup timestamp and 24 hours have passed
         guard let lastCleanup = SecureStorage.retrieveDate(forKey: lastCleanupKey) else {
             // No previous cleanup timestamp - set one but don't run cleanup yet
@@ -79,46 +87,46 @@ class DataCleanupManager {
     /// Performs comprehensive data cleanup
     func performComprehensiveCleanup() {
         
-        // PERFORMANCE OPTIMIZATION: Use background task for cleanup
+        // Runs the steps right away if iOS gives no background time (before,
+        // this fallback called itself again, forever).
         let taskId = BackgroundTaskManager.shared.startDataCleanupTask {
-            // 1. Clear conversation data
-            self.clearConversationData()
-            
-            // 2. Clear performance data
-            self.clearPerformanceData()
-            
-            // 3. Clear temporary files
-            self.clearTemporaryFiles()
-            
-            // 4. Clear Metal memory
-            self.clearMetalMemory()
-            
-            // (The model's context memory is already cleared after every
-            // generation by the bridge, so there is no separate bridge step.)
-            
-            // 6. Clear secure storage
-            self.clearSecureStorage()
-            
-            // 7. Clear UserDefaults
-            self.clearUserDefaults()
-            
-            // 8. Clear system caches
-            self.clearSystemCaches()
-            
-            // Update last cleanup time
-            SecureStorage.storeDate(Date(), forKey: self.lastCleanupKey)
-            
+            self.runCleanupSteps()
         }
-        
-        // End the background task after completion
-        if let taskId = taskId {
+        if let taskId {
             BackgroundTaskManager.shared.endBackgroundTask(taskId: taskId)
+        } else {
+            runCleanupSteps()
         }
+    }
+
+    private func runCleanupSteps() {
+        // 1. Clear conversation data
+        self.clearConversationData()
         
-        if taskId == nil {
-            // Fallback to immediate cleanup if background task unavailable
-            performImmediateCleanup()
-        }
+        // 2. Clear performance data
+        self.clearPerformanceData()
+        
+        // 3. Clear temporary files
+        self.clearTemporaryFiles()
+        
+        // 4. Clear Metal memory
+        self.clearMetalMemory()
+        
+        // (The model's context memory is already cleared after every
+        // generation by the bridge, so there is no separate bridge step.)
+        
+        // 6. Clear secure storage
+        self.clearSecureStorage()
+        
+        // 7. Clear UserDefaults
+        self.clearUserDefaults()
+        
+        // 8. Clear system caches
+        self.clearSystemCaches()
+        
+        // Update last cleanup time
+        SecureStorage.storeDate(Date(), forKey: self.lastCleanupKey)
+        
     }
     
     // MARK: - Specific Cleanup Methods
@@ -171,13 +179,20 @@ class DataCleanupManager {
         
     }
     
+    /// A model download in progress (the system's partial file) or waiting
+    /// for its fingerprint check. Deleting it would make the download fail.
+    static func isModelDownload(_ url: URL) -> Bool {
+        let name = url.lastPathComponent
+        return name.hasPrefix("CFNetworkDownload") || name.hasPrefix("ModelDownload-")
+    }
+
     private func clearTemporaryFiles() {
         
         let tempDir = FileManager.default.temporaryDirectory
         
         do {
             let tempFiles = try FileManager.default.contentsOfDirectory(at: tempDir, includingPropertiesForKeys: nil)
-            for file in tempFiles {
+            for file in tempFiles where !DataCleanupManager.isModelDownload(file) {
                 try FileManager.default.removeItem(at: file)
                 SecureLogger.log("DataCleanupManager: Removed temporary file: \(file.lastPathComponent)")
             }
@@ -189,7 +204,7 @@ class DataCleanupManager {
         if let appTempDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first {
             do {
                 let cacheFiles = try FileManager.default.contentsOfDirectory(at: appTempDir, includingPropertiesForKeys: nil)
-                for file in cacheFiles {
+                for file in cacheFiles where !DataCleanupManager.isModelDownload(file) && file.lastPathComponent != "com.apple.nsurlsessiond" {
                     try FileManager.default.removeItem(at: file)
                     SecureLogger.log("DataCleanupManager: Removed cache file: \(file.lastPathComponent)")
                 }
@@ -204,55 +219,26 @@ class DataCleanupManager {
         MetalMemoryManager.shared.performSecurityCleanup()
     }
     
+    /// Settings (colors, avatar, chosen model, disclaimer accepted, age range,
+    /// answer timing) are not chat data and are kept: chats are never written
+    /// to disk, and clearConversationData() already clears the screen. Only
+    /// keys from older versions that nothing reads any more are removed.
+    private static let retiredKeys = [
+        "TotalResponseTime", "ResponseCount", "AverageResponseTime",
+        "totalResponseTime", "responseCount", "averageResponseDuration",
+        "modelPerformanceData", "lastResponseTime"
+    ]
+
     private func clearSecureStorage() {
-        
-        // Clear all secure storage except essential app data
-        let essentialKeys = [
-            "LastDataCleanup",
-            "selectedLLMModel",
-            "AppSessionStartTime"
-        ]
-        
-        let defaults = UserDefaults.standard
-        let dictionary = defaults.dictionaryRepresentation()
-        
-        for key in dictionary.keys {
-            if key.hasPrefix("Secure_") && !essentialKeys.contains(key) {
-                do {
-                    SecureStorage.remove(forKey: key)
-                    SecureLogger.log("DataCleanupManager: Removed secure storage key: \(key)")
-                } catch {
-                    SecureLogger.logError(error, context: "DataCleanupManager: Failed to remove secure storage key: \(key)")
-                }
-            }
-        }
+        for key in Self.retiredKeys { SecureStorage.remove(forKey: key) }
     }
-    
+
     private func clearUserDefaults() {
-        
         let defaults = UserDefaults.standard
-        let dictionary = defaults.dictionaryRepresentation()
-        
-        // Clear all non-essential UserDefaults
-        let essentialKeys = [
-            "LastDataCleanup",
-            "selectedLLMModel",
-            "AppSessionStartTime",
-            "NSUbiquitousKeyValueStore"
-        ]
-        
-        for key in dictionary.keys {
-            if !essentialKeys.contains(key) {
-                defaults.removeObject(forKey: key)
-                SecureLogger.log("DataCleanupManager: Removed UserDefaults key: \(key)")
-            }
-        }
-        
-        // Force synchronization
-        defaults.synchronize()
-        
+        for key in Self.retiredKeys { defaults.removeObject(forKey: key) }
+
     }
-    
+
     private func clearSystemCaches() {
         
         // Clear URL cache
@@ -298,7 +284,7 @@ class DataCleanupManager {
     
     /// Performs immediate cleanup (for testing or manual triggers)
     func performImmediateCleanup() {
-        performComprehensiveCleanup()
+        runCleanupSteps()
     }
     
     /// Clears all data immediately (for app reset)
@@ -388,7 +374,6 @@ class IncrementalCleanupManager {
             guard !self.isProcessing else { return }
             
             let tasks = [
-                CleanupTask(type: .conversationData, priority: .high),
                 CleanupTask(type: .temporaryFiles, priority: .medium),
                 CleanupTask(type: .metalMemory, priority: .low),
                 CleanupTask(type: .secureStorage, priority: .medium),
@@ -455,10 +440,9 @@ class IncrementalCleanupManager {
     
     // MARK: - Incremental Cleanup Methods
     
-    private func clearConversationDataIncremental() async {
-        // Clear conversation data in smaller chunks
-        NotificationCenter.default.post(name: .clearAllConversationData, object: nil)
-    }
+    // The chat is cleared only by the full 24-hour cleanup (runCleanupSteps),
+    // as the FAQ says, not on these hourly passes.
+    private func clearConversationDataIncremental() async {}
     
     private func clearTemporaryFilesIncremental() async {
         // Clear temporary files incrementally
@@ -466,6 +450,7 @@ class IncrementalCleanupManager {
         do {
             let tempFiles = try FileManager.default.contentsOfDirectory(at: tempDir, includingPropertiesForKeys: [.creationDateKey], options: [])
             let oldFiles = tempFiles.filter { url in
+                if DataCleanupManager.isModelDownload(url) { return false }
                 if let creationDate = try? url.resourceValues(forKeys: [.creationDateKey]).creationDate {
                     return Date().timeIntervalSince(creationDate) > 3600 // 1 hour
                 }

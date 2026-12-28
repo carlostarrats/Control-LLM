@@ -145,6 +145,13 @@ fragment float4 fragmentShader(float2 texCoord [[stage_in]],
     
     // Convert texture coordinates to centered coordinates
     float2 p = (texCoord - 0.5) * 400.0;
+
+    // Nothing is drawn more than ~60pt from the ring: skip the work there.
+    float fromRing = abs(length(p) - ringRadius);
+    if (fromRing > 80.0) {
+        return float4(0.0);
+    }
+
     
     // Generate fluid simulation along ring path - KEEPING EXACTLY THE SAME
             float fluidDensity = createFluidLayers(p, adjustedTime, ringRadius);
@@ -164,7 +171,9 @@ fragment float4 fragmentShader(float2 texCoord [[stage_in]],
     float deactivatedBrightness = 0.38; // Dark when not speaking
     float activatedBrightness = 0.9;    // Bright when speaking
     
-    float brightness = mix(deactivatedBrightness, activatedBrightness, 0.0); // Hardcoded to 0.0
+    // 0 normally (the original look); rises a little while the phone speaks.
+    float activation = uniforms[2];
+    float brightness = mix(deactivatedBrightness, activatedBrightness, activation);
     float3 color = float3(sharpBoundary * brightness + 0.05);
     
     // Create overlapping, transparent layers - KEEPING EXACTLY THE SAME

@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "Control écoute quand vous touchez le micro ou parlez à l’avatar. Votre voix est transformée en texte sur cet appareil et ne le quitte jamais.";
+"NSSpeechRecognitionUsageDescription" = "Control transforme ce que vous dites en texte sur cet appareil, sans envoyer votre voix nulle part.";

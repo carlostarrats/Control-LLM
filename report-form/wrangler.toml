@@ -1,0 +1,33 @@
+# "Report this answer" page for Control LLM. Served by a Cloudflare Worker:
+# the page and fonts are static files; POST /send emails the report through
+# Cloudflare's email sending (the EMAIL binding, same as AdaptiveShop). The
+# destination address lives only in the REPORT_TO secret, never in the page.
+name = "control-report"
+account_id = "63e8b365af8322283707e36333d58a62"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+send_email = [{ name = "EMAIL" }]
+
+# Abuse limits: 3 reports a minute per visitor, and at most DAILY_CAP a day in
+# total (counted in KV), so a script can't flood the inbox or use up the
+# sending quota shared with AdaptiveShop.
+[[ratelimits]]
+name = "PER_IP"
+namespace_id = "7301"
+simple = { limit = 3, period = 60 }
+
+[[kv_namespaces]]
+binding = "REPORT_COUNT"
+id = "d849d6cee05f4451888aa8db2d230d69"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
+[vars]
+REPORT_FROM_NAME = "Control Reports"
+REPORT_FROM_EMAIL = "noreply@adaptiveshop.ai"
+DAILY_CAP = "50"
+# Secret (wrangler secret put REPORT_TO): where reports go.

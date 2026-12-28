@@ -1,146 +1,99 @@
 import SwiftUI
 
 // MARK: - Color Management System
+//
+// Two colors can be changed:
+//   question & icons - your question, every icon, the text you type, and all
+//                      text in Settings (secondary text uses it at lower
+//                      opacity; the question's band is a muted tint of it)
+//   answer           - the answer text and errors
+// Red (sizes, downloading, delete) and Apply's green stay fixed. The
+// UserDefaults keys are the ones the old white-text and red sliders used, so
+// saved choices carry over.
 class AppearanceManager: ObservableObject {
     static let shared = AppearanceManager()
-    
+
     @Published var visualizerHue: Double = 0.0 // 0-360 degrees
     @Published var visualizerSaturation: Double = 1.0 // 0-1
     @Published var visualizerBrightness: Double = 1.0 // 0-1
-    
-    // Main UI colors that can be customized
-    @Published var redColorHue: Double = 0.0 // For #FF6B6B
-    @Published var orangeColorHue: Double = 30.0 // For #F8C762
-    @Published var greenColorHue: Double = 160.0 // For #3EBBA5
-    @Published var purpleColorHue: Double = 220.0 // For #94A8E1
-    @Published var whiteTextColorHue: Double = 0.0 // For #EEEEEE (white text)
-    @Published var greyTextColorHue: Double = 0.0 // For #BBBBBB (grey text)
-    
-    // Track the last committed state for restoration
-    var lastCommittedRedColorHue: Double = 0.0
-    var lastCommittedOrangeColorHue: Double = 30.0
-    var lastCommittedGreenColorHue: Double = 160.0
-    var lastCommittedPurpleColorHue: Double = 220.0
-    var lastCommittedWhiteTextColorHue: Double = 0.0
-    var lastCommittedGreyTextColorHue: Double = 0.0
-    
-    // UserDefaults keys for persistence
+
+    @Published var questionHue: Double = 0.0
+    @Published var answerHue: Double = 0.0
+
+    // Last applied values, restored when the editor is closed without applying
+    var lastCommittedQuestionHue: Double = 0.0
+    var lastCommittedAnswerHue: Double = 0.0
+
     private let visualizerHueKey = "AppearanceManager.visualizerHue"
     private let visualizerSaturationKey = "AppearanceManager.visualizerSaturation"
     private let visualizerBrightnessKey = "AppearanceManager.visualizerBrightness"
-    private let redColorHueKey = "AppearanceManager.redColorHue"
-    private let orangeColorHueKey = "AppearanceManager.orangeColorHue"
-    private let greenColorHueKey = "AppearanceManager.greenColorHue"
-    private let purpleColorHueKey = "AppearanceManager.purpleColorHue"
-    private let whiteTextColorHueKey = "AppearanceManager.whiteTextColorHue"
-    private let greyTextColorHueKey = "AppearanceManager.greyTextColorHue"
-    
-    // Default colors (extracted from current app)
-    static var defaultVisualizerColor: Color {
-        // Using the exact color provided by the user
-        return Color(hex: "#E4DAE5")
-    }
+    private let questionHueKey = "AppearanceManager.whiteTextColorHue"
+    private let answerHueKey = "AppearanceManager.redColorHue"
+    // Keys of sliders that no longer exist; cleared on reset.
+    private let retiredKeys = ["AppearanceManager.orangeColorHue", "AppearanceManager.greenColorHue",
+                               "AppearanceManager.purpleColorHue",
+                               "AppearanceManager.greyTextColorHue"]
+
+    static var defaultVisualizerColor: Color { Color(hex: "#E4DAE5") }
+    static let defaultQuestionColor = Color(hex: "#EEEEEE")
+    static let defaultQuestionBandColor = Color(hex: "#BBBBBB")
+    static let defaultAnswerColor = Color(hex: "#FF6B6B")
+
+    // Fixed colors used by the settings screens: white for text and controls,
+    // grey for labels and secondary text, red for sizes, downloading and delete.
     static let defaultRedColor = Color(hex: "#FF6B6B")
-    static let defaultOrangeColor = Color(hex: "#F8C762")
-    static let defaultGreenColor = Color(hex: "#3EBBA5")
-    static let defaultPurpleColor = Color(hex: "#94A8E1")
-    static let defaultWhiteTextColor = Color(hex: "#EEEEEE")
-    static let defaultGreyTextColor = Color(hex: "#BBBBBB")
-    
+    /// Apply Changes, so it reads apart from Restore Defaults.
+    static let applyColor = Color(hex: "#7ED99A")
+
     private init() {
-        // Load saved values from UserDefaults, fallback to defaults if not found
         let defaults = UserDefaults.standard
-        
-        // Load visualizer settings
         visualizerHue = defaults.object(forKey: visualizerHueKey) as? Double ?? 300.0
         visualizerSaturation = defaults.object(forKey: visualizerSaturationKey) as? Double ?? 0.06
         visualizerBrightness = defaults.object(forKey: visualizerBrightnessKey) as? Double ?? 0.90
-        
-        // Load main UI colors
-        redColorHue = defaults.object(forKey: redColorHueKey) as? Double ?? (Self.defaultRedColor.hsb.hue * 360)
-        orangeColorHue = defaults.object(forKey: orangeColorHueKey) as? Double ?? (Self.defaultOrangeColor.hsb.hue * 360)
-        greenColorHue = defaults.object(forKey: greenColorHueKey) as? Double ?? (Self.defaultGreenColor.hsb.hue * 360)
-        purpleColorHue = defaults.object(forKey: purpleColorHueKey) as? Double ?? (Self.defaultPurpleColor.hsb.hue * 360)
-        whiteTextColorHue = defaults.object(forKey: whiteTextColorHueKey) as? Double ?? (Self.defaultWhiteTextColor.hsb.hue * 360)
-        greyTextColorHue = defaults.object(forKey: greyTextColorHueKey) as? Double ?? (Self.defaultGreyTextColor.hsb.hue * 360)
-        
-        // Initialize last committed state to current values
-        lastCommittedRedColorHue = redColorHue
-        lastCommittedOrangeColorHue = orangeColorHue
-        lastCommittedGreenColorHue = greenColorHue
-        lastCommittedPurpleColorHue = purpleColorHue
-        lastCommittedWhiteTextColorHue = whiteTextColorHue
-        lastCommittedGreyTextColorHue = greyTextColorHue
+
+        questionHue = defaults.object(forKey: questionHueKey) as? Double ?? 0
+        answerHue = defaults.object(forKey: answerHueKey) as? Double ?? (Self.defaultAnswerColor.hsb.hue * 360)
+
+        lastCommittedQuestionHue = questionHue
+        lastCommittedAnswerHue = answerHue
     }
-    
+
+    static var defaultAnswerHue: Double { defaultAnswerColor.hsb.hue * 360 }
+
     func restoreDefaults() {
-        // Restore to the actual default HSB values for #E4DAE5
-        visualizerHue = 300.0 // Purple hue (this is the actual default)
-        visualizerSaturation = 0.06 // Low saturation for muted color
-        visualizerBrightness = 0.90 // High brightness
-        
-        redColorHue = Self.defaultRedColor.hsb.hue * 360
-        orangeColorHue = Self.defaultOrangeColor.hsb.hue * 360
-        greenColorHue = Self.defaultGreenColor.hsb.hue * 360
-        purpleColorHue = Self.defaultPurpleColor.hsb.hue * 360
-        whiteTextColorHue = Self.defaultWhiteTextColor.hsb.hue * 360
-        greyTextColorHue = Self.defaultGreyTextColor.hsb.hue * 360
-        
-        // Update last committed state to defaults
-        lastCommittedRedColorHue = redColorHue
-        lastCommittedOrangeColorHue = orangeColorHue
-        lastCommittedGreenColorHue = greenColorHue
-        lastCommittedPurpleColorHue = purpleColorHue
-        lastCommittedWhiteTextColorHue = whiteTextColorHue
-        lastCommittedGreyTextColorHue = greyTextColorHue
-        
-        // Clear UserDefaults to reset to defaults
+        visualizerHue = 300.0
+        visualizerSaturation = 0.06
+        visualizerBrightness = 0.90
+
+        questionHue = 0
+        answerHue = Self.defaultAnswerHue
+        commitCurrentState()
+
         let defaults = UserDefaults.standard
-        defaults.removeObject(forKey: visualizerHueKey)
-        defaults.removeObject(forKey: visualizerSaturationKey)
-        defaults.removeObject(forKey: visualizerBrightnessKey)
-        defaults.removeObject(forKey: redColorHueKey)
-        defaults.removeObject(forKey: orangeColorHueKey)
-        defaults.removeObject(forKey: greenColorHueKey)
-        defaults.removeObject(forKey: purpleColorHueKey)
-        defaults.removeObject(forKey: whiteTextColorHueKey)
-        defaults.removeObject(forKey: greyTextColorHueKey)
+        for key in [visualizerHueKey, visualizerSaturationKey, visualizerBrightnessKey,
+                    questionHueKey, answerHueKey] + retiredKeys {
+            defaults.removeObject(forKey: key)
+        }
     }
-    
-    // Save current state as committed
+
     func commitCurrentState() {
-        lastCommittedRedColorHue = redColorHue
-        lastCommittedOrangeColorHue = orangeColorHue
-        lastCommittedGreenColorHue = greenColorHue
-        lastCommittedPurpleColorHue = purpleColorHue
-        lastCommittedWhiteTextColorHue = whiteTextColorHue
-        lastCommittedGreyTextColorHue = greyTextColorHue
-        
-        // Save to UserDefaults for persistence
+        lastCommittedQuestionHue = questionHue
+        lastCommittedAnswerHue = answerHue
+
         let defaults = UserDefaults.standard
         defaults.set(visualizerHue, forKey: visualizerHueKey)
         defaults.set(visualizerSaturation, forKey: visualizerSaturationKey)
         defaults.set(visualizerBrightness, forKey: visualizerBrightnessKey)
-        defaults.set(redColorHue, forKey: redColorHueKey)
-        defaults.set(orangeColorHue, forKey: orangeColorHueKey)
-        defaults.set(greenColorHue, forKey: greenColorHueKey)
-        defaults.set(purpleColorHue, forKey: purpleColorHueKey)
-        defaults.set(whiteTextColorHue, forKey: whiteTextColorHueKey)
-        defaults.set(greyTextColorHue, forKey: greyTextColorHueKey)
+        defaults.set(questionHue, forKey: questionHueKey)
+        defaults.set(answerHue, forKey: answerHueKey)
     }
-    
-    // Restore to last committed state (not defaults)
+
     func restoreToLastCommitted() {
-        redColorHue = lastCommittedRedColorHue
-        orangeColorHue = lastCommittedOrangeColorHue
-        greenColorHue = lastCommittedGreenColorHue
-        purpleColorHue = lastCommittedPurpleColorHue
-        whiteTextColorHue = lastCommittedWhiteTextColorHue
-        greyTextColorHue = lastCommittedGreyTextColorHue
+        questionHue = lastCommittedQuestionHue
+        answerHue = lastCommittedAnswerHue
     }
-    
+
     var currentVisualizerColor: Color {
-        // Use the default visualizer color when all values are at their actual defaults
         if abs(visualizerHue - 300.0) < 1 &&
            abs(visualizerSaturation - 0.06) < 0.01 &&
            abs(visualizerBrightness - 0.90) < 0.01 {
@@ -149,51 +102,29 @@ class AppearanceManager: ObservableObject {
             return Color(hue: visualizerHue / 360, saturation: visualizerSaturation, brightness: visualizerBrightness)
         }
     }
-    
+
     var currentVisualizerInactiveColor: Color {
-        // Inactive state is 40% brightness (60% reduction)
-        return currentVisualizerColor.opacity(0.4)
+        currentVisualizerColor.opacity(0.4)
     }
-    
-    // Main UI colors that affect buttons and UI elements
-    var currentRedColor: Color {
-        Color(hue: redColorHue / 360, saturation: 0.62, brightness: 0.96)
+
+    /// Hue 0 gives the exact default; other hues give a light tint that stays readable.
+    var currentQuestionColor: Color {
+        abs(questionHue) < 1 ? Self.defaultQuestionColor
+            : Color(hue: questionHue / 360, saturation: 0.15, brightness: 0.95)
     }
-    
-    var currentOrangeColor: Color {
-        Color(hue: orangeColorHue / 360, saturation: 0.6, brightness: 0.8)
+
+    /// The question's band follows the question color: the default grey at
+    /// hue 0, a muted tint of the same hue otherwise.
+    var currentQuestionBandColor: Color {
+        abs(questionHue) < 1 ? Self.defaultQuestionBandColor
+            : Color(hue: questionHue / 360, saturation: 0.25, brightness: 0.75)
     }
-    
-    var currentGreenColor: Color {
-        Color(hue: greenColorHue / 360, saturation: 0.35, brightness: 0.73)
-    }
-    
-    var currentPurpleColor: Color {
-        Color(hue: purpleColorHue / 360, saturation: 0.4, brightness: 0.8)
-    }
-    
-    var currentWhiteTextColor: Color {
-        // Create a color scale that includes the current white (#EEEEEE) but also allows for other colors
-        // When hue is 0 (default), use the exact white color
-        // When hue changes, use a light tinted version that's still readable
-        if abs(whiteTextColorHue - 0.0) < 1 {
-            return Self.defaultWhiteTextColor
-        } else {
-            // For other hues, use a light tinted version with low saturation and high brightness
-            return Color(hue: whiteTextColorHue / 360, saturation: 0.15, brightness: 0.95)
-        }
-    }
-    
-    var currentGreyTextColor: Color {
-        // Create a color scale that includes the current grey (#BBBBBB) but also allows for other colors
-        // When hue is 0 (default), use the exact grey color
-        // When hue changes, use a medium tinted version that's still readable
-        if abs(greyTextColorHue - 0.0) < 1 {
-            return Self.defaultGreyTextColor
-        } else {
-            // For other hues, use a medium tinted version with moderate saturation and brightness
-            return Color(hue: greyTextColorHue / 360, saturation: 0.25, brightness: 0.75)
-        }
+
+    /// At its default hue this is exactly the app's red (#FF6B6B), the same red
+    /// Settings uses for sizes and delete, so there's only one red by default.
+    var currentAnswerColor: Color {
+        abs(answerHue - Self.defaultAnswerHue) < 1 ? Self.defaultAnswerColor
+            : Color(hue: answerHue / 360, saturation: 0.62, brightness: 0.96)
     }
 }
 
@@ -202,32 +133,27 @@ class ColorManager: ObservableObject {
     static let shared = ColorManager()
     private let appearanceManager = AppearanceManager.shared
 
-    // Applied colors (change only when user taps Apply)
-    @Published private(set) var redColor: Color
-    @Published private(set) var orangeColor: Color
-    @Published private(set) var greenColor: Color
-    @Published private(set) var purpleColor: Color
-    @Published private(set) var whiteTextColor: Color
-    @Published private(set) var greyTextColor: Color
+    // Chat colors (change only when the user taps Apply)
+    @Published private(set) var questionColor: Color = AppearanceManager.defaultQuestionColor
+    @Published private(set) var questionBandColor: Color = AppearanceManager.defaultQuestionBandColor
+    @Published private(set) var answerColor: Color = AppearanceManager.defaultAnswerColor
 
-    private init() {
-        // Initialize with defaults
-        self.redColor = AppearanceManager.defaultRedColor
-        self.orangeColor = AppearanceManager.defaultOrangeColor
-        self.greenColor = AppearanceManager.defaultGreenColor
-        self.purpleColor = AppearanceManager.defaultPurpleColor
-        self.whiteTextColor = AppearanceManager.defaultWhiteTextColor
-        self.greyTextColor = AppearanceManager.defaultGreyTextColor
-    }
+    /// Placeholder, "thinking…" and the copy icon.
+    var mutedColor: Color { questionColor.opacity(0.55) }
+
+    // Settings text follows the question color everywhere; red stays fixed.
+    let redColor = AppearanceManager.defaultRedColor
+    let applyColor = AppearanceManager.applyColor
+    var whiteTextColor: Color { questionColor }
+    var greyTextColor: Color { questionColor.opacity(0.75) }
+
+    private init() { refreshColors() }
 
     // Apply current editor values
     func refreshColors() {
-        self.redColor = appearanceManager.currentRedColor
-        self.orangeColor = appearanceManager.currentOrangeColor
-        self.greenColor = appearanceManager.currentGreenColor
-        self.purpleColor = appearanceManager.currentPurpleColor
-        self.whiteTextColor = appearanceManager.currentWhiteTextColor
-        self.greyTextColor = appearanceManager.currentGreyTextColor
+        questionColor = appearanceManager.currentQuestionColor
+        questionBandColor = appearanceManager.currentQuestionBandColor
+        answerColor = appearanceManager.currentAnswerColor
     }
 }
 
@@ -288,8 +214,12 @@ struct HueSlider: View {
                 Text(title)
                     .font(.custom("IBMPlexMono", size: 14))
                     .foregroundColor(currentColor)
-                
+
                 Spacer()
+
+                Text(currentColor.hexString)
+                    .font(.custom("IBMPlexMono", size: 12))
+                    .foregroundColor(ColorManager.shared.greyTextColor)
                 
                 // Color preview
                 RoundedRectangle(cornerRadius: 4)
@@ -333,24 +263,21 @@ struct AppearanceView: View {
         }
     }
     
-    // Check if the currently applied colors are at their default values
+    // Whether the applied colors are the defaults
     private var isAtDefaults: Bool {
-        let defaultRed = AppearanceManager.defaultRedColor.hsb.hue * 360
-        let defaultOrange = AppearanceManager.defaultOrangeColor.hsb.hue * 360
-        let defaultGreen = AppearanceManager.defaultGreenColor.hsb.hue * 360
-        let defaultPurple = AppearanceManager.defaultPurpleColor.hsb.hue * 360
-        let defaultWhite = AppearanceManager.defaultWhiteTextColor.hsb.hue * 360
-        let defaultGrey = AppearanceManager.defaultGreyTextColor.hsb.hue * 360
-        
-        // Check against the last committed state (what's actually applied)
-        return abs(appearanceManager.lastCommittedRedColorHue - defaultRed) < 1 &&
-               abs(appearanceManager.lastCommittedOrangeColorHue - defaultOrange) < 1 &&
-               abs(appearanceManager.lastCommittedGreenColorHue - defaultGreen) < 1 &&
-               abs(appearanceManager.lastCommittedPurpleColorHue - defaultPurple) < 1 &&
-               abs(appearanceManager.lastCommittedWhiteTextColorHue - defaultWhite) < 1 &&
-               abs(appearanceManager.lastCommittedGreyTextColorHue - defaultGrey) < 1
+        abs(appearanceManager.lastCommittedQuestionHue) < 1 &&
+        abs(appearanceManager.lastCommittedAnswerHue - AppearanceManager.defaultAnswerHue) < 1
     }
-    
+
+    /// Changed means different from what's applied, not "a slider moved":
+    /// moving a slider back, or a late restore, leaves Apply off.
+    private func updateChangeFlags() {
+        let changed = abs(appearanceManager.questionHue - appearanceManager.lastCommittedQuestionHue) > 0.0001
+            || abs(appearanceManager.answerHue - appearanceManager.lastCommittedAnswerHue) > 0.0001
+        hasMainColorsChanges = changed
+        hasChanges = changed
+    }
+
     var body: some View {
         NavigationView {
             VStack(spacing: 0) {
@@ -358,41 +285,21 @@ struct AppearanceView: View {
                 VStack(spacing: 0) {
                     // Enhanced grab bar with larger invisible touch area
                     RoundedRectangle(cornerRadius: 3)
-                        .fill(ColorManager.shared.greenColor)
+                        .fill(ColorManager.shared.whiteTextColor)
                         .frame(width: 50, height: 6)
                         .padding(.top, 8)
                         .padding(.bottom, 8)
                         .contentShape(Rectangle())
                         .frame(width: UIDevice.current.userInterfaceIdiom == .pad ? 120 : 80, height: UIDevice.current.userInterfaceIdiom == .pad ? 50 : 40)
-                        .gesture(
-                            DragGesture()
-                                .onChanged { value in
-                                    // Visual feedback during drag
-                                }
-                                .onEnded { value in
-                                    // More sensitive dismissal - reduce threshold
-                                    if value.translation.height > 20 {
-                                        // If there are uncommitted changes, restore to last committed state before dismissing
-                                        if hasChanges {
-                                            suppressChangeTracking = true
-                                            appearanceManager.restoreToLastCommitted()
-                                            suppressChangeTracking = false
-                                        }
-                                        dismiss()
-                                    }
-                                }
-                        )
                     
                     // Header
                     HStack {
                         HStack(spacing: 8) {
-                            Image(systemName: "eye")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(ColorManager.shared.purpleColor)
+                            DotIconView(points: DotIcons.eye, color: ColorManager.shared.greyTextColor, size: 18)
                             
                             Text(NSLocalizedString("APPEARANCE", comment: ""))
                                 .font(.custom("IBMPlexMono", size: 12))
-                                .foregroundColor(ColorManager.shared.purpleColor)
+                                .foregroundColor(ColorManager.shared.greyTextColor)
                         }
                         .padding(.leading, 20)
                         
@@ -407,9 +314,7 @@ struct AppearanceView: View {
                             }
                             dismiss()
                         }) {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(ColorManager.shared.orangeColor)
+                            DotIconView(points: DotIcons.xmark, color: ColorManager.shared.whiteTextColor, size: 18)
                                 .frame(width: 20, height: 20)
                                 .contentShape(Rectangle())
                                 .frame(width: 44, height: 44)
@@ -441,8 +346,9 @@ struct AppearanceView: View {
                                         FeedbackService.shared.playHaptic(.light)
                                     }) {
                                         HStack(spacing: 6) {
-                                            Image(systemName: tab.icon)
-                                                .font(.system(size: 14, weight: .medium))
+                                            DotIconView(points: tab.dotIcon,
+                                                        color: visualizerState.selectedVisualizerType == tab ? ColorManager.shared.whiteTextColor : Color(hex: "#666666"),
+                                                        size: 18)
                                             Text(tab.displayName)
                                                 .font(.system(size: 14, weight: .medium))
                                         }
@@ -484,7 +390,7 @@ struct AppearanceView: View {
                                 .font(.custom("IBMPlexMono", size: 18))
                                 .foregroundColor(ColorManager.shared.whiteTextColor)
                             
-                            Text(NSLocalizedString("These colors affect text and other UI elements, including the primary white text color and secondary grey text color.", comment: ""))
+                            Text(NSLocalizedString("Question & icons colors your question, every icon and all text in Settings. Answer colors the answers.", comment: ""))
                                 .font(.custom("IBMPlexMono", size: 14))
                                 .foregroundColor(ColorManager.shared.greyTextColor)
                                 .multilineTextAlignment(.leading)
@@ -497,46 +403,18 @@ struct AppearanceView: View {
 
                             VStack(spacing: 16) {
                                 HueSlider(
-                                    title: appearanceManager.currentRedColor.hexString,
-                                    hue: $appearanceManager.redColorHue,
-                                    currentColor: appearanceManager.currentRedColor
+                                    title: NSLocalizedString("Question & icons", comment: ""),
+                                    hue: $appearanceManager.questionHue,
+                                    currentColor: appearanceManager.currentQuestionColor
                                 )
-                                .onChange(of: appearanceManager.redColorHue) { _, _ in if !suppressChangeTracking { hasMainColorsChanges = true; hasChanges = true } }
-                                
+                                .onChange(of: appearanceManager.questionHue) { _, _ in if !suppressChangeTracking { updateChangeFlags() } }
+
                                 HueSlider(
-                                    title: appearanceManager.currentOrangeColor.hexString,
-                                    hue: $appearanceManager.orangeColorHue,
-                                    currentColor: appearanceManager.currentOrangeColor
+                                    title: NSLocalizedString("Answer", comment: ""),
+                                    hue: $appearanceManager.answerHue,
+                                    currentColor: appearanceManager.currentAnswerColor
                                 )
-                                .onChange(of: appearanceManager.orangeColorHue) { _, _ in if !suppressChangeTracking { hasMainColorsChanges = true; hasChanges = true } }
-                                
-                                HueSlider(
-                                    title: appearanceManager.currentGreenColor.hexString,
-                                    hue: $appearanceManager.greenColorHue,
-                                    currentColor: appearanceManager.currentGreenColor
-                                )
-                                .onChange(of: appearanceManager.greenColorHue) { _, _ in if !suppressChangeTracking { hasMainColorsChanges = true; hasChanges = true } }
-                                
-                                HueSlider(
-                                    title: appearanceManager.currentPurpleColor.hexString,
-                                    hue: $appearanceManager.purpleColorHue,
-                                    currentColor: appearanceManager.currentPurpleColor
-                                )
-                                .onChange(of: appearanceManager.purpleColorHue) { _, _ in if !suppressChangeTracking { hasMainColorsChanges = true; hasChanges = true } }
-                                
-                                HueSlider(
-                                    title: appearanceManager.currentWhiteTextColor.hexString,
-                                    hue: $appearanceManager.whiteTextColorHue,
-                                    currentColor: appearanceManager.currentWhiteTextColor
-                                )
-                                .onChange(of: appearanceManager.whiteTextColorHue) { _, _ in if !suppressChangeTracking { hasMainColorsChanges = true; hasChanges = true } }
-                                
-                                HueSlider(
-                                    title: appearanceManager.currentGreyTextColor.hexString,
-                                    hue: $appearanceManager.greyTextColorHue,
-                                    currentColor: appearanceManager.currentGreyTextColor
-                                )
-                                .onChange(of: appearanceManager.greyTextColorHue) { _, _ in if !suppressChangeTracking { hasMainColorsChanges = true; hasChanges = true } }
+                                .onChange(of: appearanceManager.answerHue) { _, _ in if !suppressChangeTracking { updateChangeFlags() } }
                             }
                         }
                         .padding(.horizontal, 20)
@@ -566,7 +444,7 @@ struct AppearanceView: View {
                             }) {
                                 Text(NSLocalizedString("Restore Defaults", comment: ""))
                                     .font(.custom("IBMPlexMono", size: 16))
-                                    .foregroundColor(isAtDefaults ? Color(hex: "#888888") : ColorManager.shared.greenColor)
+                                    .foregroundColor(isAtDefaults ? Color(hex: "#888888") : ColorManager.shared.whiteTextColor)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 16)
                                     .background(Color(hex: "#2A2A2A"))
@@ -589,7 +467,7 @@ struct AppearanceView: View {
                             }) {
                                 Text(NSLocalizedString("Apply Changes", comment: ""))
                                     .font(.custom("IBMPlexMono", size: 16))
-                                    .foregroundColor(hasChanges ? ColorManager.shared.greenColor : Color(hex: "#888888"))
+                                    .foregroundColor(hasChanges ? ColorManager.shared.applyColor : Color(hex: "#888888"))
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 16)
                                     .background(Color(hex: "#2A2A2A"))
@@ -606,6 +484,23 @@ struct AppearanceView: View {
                 .background(Color(hex: "#1D1D1D"))
             }
             .background(Color(hex: "#1D1D1D"))
+        }
+        .navigationViewStyle(.stack)
+        // Opening starts from the applied colors, in case a restore from the
+        // last close is still landing.
+        .onAppear {
+            suppressChangeTracking = true
+            appearanceManager.restoreToLastCommitted()
+            suppressChangeTracking = false
+            updateChangeFlags()
+        }
+        // Dragging the sheet down counts as closing without applying, like the X.
+        .onDisappear {
+            if hasChanges {
+                suppressChangeTracking = true
+                appearanceManager.restoreToLastCommitted()
+                suppressChangeTracking = false
+            }
         }
     }
 }

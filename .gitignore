@@ -20,3 +20,6 @@ DerivedDataClean/
 .DS_Store
 **/.DS_Store
 
+
+# Cloudflare wrangler local cache
+report-form/.wrangler/

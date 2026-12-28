@@ -37,6 +37,7 @@ private func disableConsoleFlooding() {
 struct Control_LLMApp: App {
     @State private var isAppReady = false
     @Environment(\.scenePhase) private var scenePhase
+    @State private var wasInBackground = false
 
     init() {
         
@@ -46,6 +47,11 @@ struct Control_LLMApp: App {
         
         // Register custom fonts (minimal, fast operation)
         registerCustomFonts()
+
+        // Text saved by the "System Prompt" shortcut in version 1.x, which is gone.
+        for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix("SystemPrompt_") {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
         
         
         // Defer ALL heavy initialization to background - show UI immediately
@@ -64,11 +70,9 @@ struct Control_LLMApp: App {
                     FirstRunSetupView()
                         .environmentObject(ColorManager.shared)
                 } else {
-                    RootChatView()
-                        .environmentObject(ColorManager.shared)
-                        .onAppear {
-                            ColorManager.shared.refreshColors()
-                        }
+                    // Straight to the chat; the disclaimer first if it was
+                    // never accepted.
+                    FirstOpenFlow()
                 }
             }
             .requestsAgeRangeOnOpen()
@@ -78,9 +82,15 @@ struct Control_LLMApp: App {
             // fires for Control Center, notification banners, the app switcher and
             // Face ID; unloading then killed answers in progress for no reason.
             if newPhase == .background {
+                wasInBackground = true
                 Task {
                     await HybridLLMService.shared.handleEnteredBackground()
                 }
+            } else if newPhase == .active, wasInBackground {
+                // iOS returns through .inactive, so remember the trip to the background.
+                // Timers don't run while the app is away; check the 24-hour wipe now.
+                wasInBackground = false
+                DataCleanupManager.shared.checkAndPerformCleanup()
             }
         }
     }
@@ -143,6 +153,7 @@ struct Control_LLMApp: App {
         
         // Initialize data cleanup manager
         let _ = DataCleanupManager.shared
+        ModelDownloadService.removeLeftoverDownloads()
         
     }
     

@@ -63,7 +63,7 @@ final class FakeEngine: InferenceEngine, @unchecked Sendable {
         record("unload")
     }
 
-    func generate(_ userText: String, maxTokens: Int) -> AsyncThrowingStream<String, Error> {
+    func generate(_ userText: String, document: AttachedFile?, maxTokens: Int) -> AsyncThrowingStream<String, Error> {
         record("generate")
         return AsyncThrowingStream { c in
             c.onTermination = { [weak self] termination in
@@ -425,7 +425,8 @@ struct ChatSessionViewModelTests {
         #expect(chat.errorMessage == LLMServiceError.tokenLimitReached.errorDescription)
     }
 
-    @Test func stopDuringALoadThatFailsShowsNoError() async {
+    /// The load's failure isn't news after Stop; the page just says it stopped.
+    @Test func stopDuringALoadThatFailsShowsOnlyStopped() async {
         let engine = FakeEngine()
         let gate = Gate()
         engine.loadGate = gate
@@ -439,7 +440,20 @@ struct ChatSessionViewModelTests {
         await gate.open()
         await waitUntil("idle") { chat.phase == .idle }
 
-        #expect(chat.errorMessage == nil)
+        #expect(chat.errorMessage == NSLocalizedString("Stopped.", comment: ""))
+    }
+
+    @Test func dailyCleanupRemovesOnlyOldQuestions() async {
+        let engine = FakeEngine()
+        let service = makeService(engine, Selection())
+        let chat = ChatSessionViewModel(service: service)
+        chat.send("hello")
+        await waitUntil("idle") { chat.phase == .idle }
+
+        chat.removeOldTurns(now: Date().addingTimeInterval(60 * 60))
+        #expect(chat.turns.count == 1)
+        chat.removeOldTurns(now: Date().addingTimeInterval(25 * 60 * 60))
+        #expect(chat.turns.isEmpty)
     }
 
     @Test func resetIgnoresTheAbandonedRun() async {

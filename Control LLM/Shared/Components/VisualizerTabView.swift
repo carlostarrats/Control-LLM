@@ -1,59 +1,33 @@
 import SwiftUI
 
+/// The avatar chosen in Settings > Appearance. While the phone is speaking in
+/// a voice conversation, the avatar turns clearly whiter and eases back
+/// after (TARS through its shader, the others with a brightness lift).
 struct VisualizerTabView: View {
-    // Voice functionality removed
     var hueShift: Double = 0.0
     var saturationLevel: Double = 1.0
     var brightnessLevel: Double = 1.0
+    var speaking = false
 
-    
-    // Use the shared VisualizerStateManager instead of local state
-    @StateObject private var visualizerState = VisualizerStateManager.shared
-    
+    @ObservedObject private var visualizerState = VisualizerStateManager.shared
+
     var body: some View {
         ZStack {
-            // FIX: Use a single switch statement instead of multiple if statements
-            // This prevents the render loop caused by multiple conditional evaluations
             switch visualizerState.selectedVisualizerType {
             case .liquid:
-                        CentralVisualizerView(
-            hueShift: hueShift,
-            saturationLevel: saturationLevel,
-            brightnessLevel: brightnessLevel
-        )
-                .transition(.identity)
-                
+                CentralVisualizerView(hueShift: hueShift, saturationLevel: saturationLevel,
+                                      brightnessLevel: brightnessLevel)
+                    .brightness(speaking ? 0.22 : 0)
             case .particle:
-                        ParticleVisualizerView()
-                .transition(.identity)
-                
+                ParticleVisualizerView()
+                    .brightness(speaking ? 0.4 : 0)
             case .flowing:
-                        FlowingLiquidView()
-                .transition(.identity)
+                FlowingLiquidView(speaking: speaking)
             }
         }
+        .animation(.easeInOut(duration: 0.6), value: speaking)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .offset(y: visualizerState.selectedVisualizerType == .liquid ? 0 : -15) // TARS and WOPR move up 15pt
+        .allowsHitTesting(false)
     }
-}
-
-#Preview {
-    VStack(spacing: 20) {
-                        Text(NSLocalizedString("Visualizer Styles Preview", comment: ""))
-            .foregroundColor(.white)
-            .font(.title2)
-            .padding()
-        
-        // Liquid Blob
-        VStack {
-                            Text(NSLocalizedString("Liquid Blob", comment: ""))
-                .foregroundColor(.white)
-                .font(.headline)
-            VisualizerTabView()
-                .frame(width: 200, height: 200)
-                .background(Color.black)
-                .clipShape(Circle())
-        }
-    }
-    .background(Color.black)
 }

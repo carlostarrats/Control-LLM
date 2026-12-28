@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#FF6B6B">
+<title>Report an answer · Control</title>
+<style>
+@font-face { font-family: Plex; src: url(/fonts/IBMPlexMono-Regular.otf); font-weight: 400; }
+@font-face { font-family: Plex; src: url(/fonts/IBMPlexMono-Medium.otf); font-weight: 500; }
+@font-face { font-family: Plex; src: url(/fonts/IBMPlexMono-Bold.otf); font-weight: 700; }
+:root { --red: #FF6B6B; --ink: #141414; }
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; background: var(--red); color: var(--ink); font-family: Plex, ui-monospace, monospace; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+main { position: relative; max-width: 420px; margin: 0 auto; padding: 70px 24px 40px; }
+h1 { font-size: 16px; font-weight: 700; margin: 0 0 56px; letter-spacing: .02em; animation: blink 1.6s ease-in-out infinite alternate; }
+@keyframes blink { from { opacity: 1 } to { opacity: .3 } }
+@media (prefers-reduced-motion: reduce) { h1 { animation: none } }
+p.lead { font-size: 16px; font-weight: 500; line-height: 1.55; margin: 0 0 36px; }
+label { display: block; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; margin: 0 0 8px; }
+.field { margin: 0 0 24px; }
+select, textarea, input { width: 100%; font: 500 16px/1.45 Plex, ui-monospace, monospace; color: var(--ink);
+  background: rgba(20,20,20,.1); border: 2px solid var(--ink); border-radius: 4px; padding: 12px; }
+textarea { min-height: 120px; resize: vertical; }
+select { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(135deg, var(--ink) 50%, transparent 50%);
+  background-position: calc(100% - 20px) 55%, calc(100% - 14px) 55%; background-size: 6px 6px; background-repeat: no-repeat; }
+::placeholder { color: rgba(20,20,20,.5); }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.hint { font-size: 12px; opacity: .75; margin-top: 6px; }
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+button { width: 100%; font: 500 16px Plex, ui-monospace, monospace; color: var(--ink); background: rgba(20,20,20,.1);
+  border: 2px solid var(--ink); border-radius: 4px; padding: 16px; margin-top: 16px; cursor: pointer; transition: background .2s ease; }
+button:hover { background: rgba(20,20,20,.18); }
+button:disabled { opacity: .5; cursor: default; }
+#status { font-size: 14px; font-weight: 700; min-height: 20px; margin-top: 16px; }
+.done p { font-size: 16px; font-weight: 500; line-height: 1.55; }
+</style>
+</head>
+<body>
+<canvas id="px" aria-hidden="true"></canvas>
+<main>
+  <h1>REPORT AN ANSWER</h1>
+  <div id="form-wrap">
+    <p class="lead">Got an answer that was wrong, harmful or offensive? Tell us what happened. Only what you type here is sent.</p>
+    <form id="f" novalidate>
+      <div class="field">
+        <label for="category">What kind of problem</label>
+        <select id="category" name="category">
+          <option>Wrong or made up</option>
+          <option>Harmful or unsafe</option>
+          <option>Offensive</option>
+          <option>Something else</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="details">What went wrong</label>
+        <textarea id="details" name="details" required maxlength="4000" placeholder="What you asked, and what was wrong with the answer."></textarea>
+      </div>
+      <div class="field">
+        <label for="answer">The answer (optional)</label>
+        <textarea id="answer" name="answer" maxlength="4000" placeholder="Paste the answer here."></textarea>
+      </div>
+      <div class="field">
+        <label for="model">Model (optional)</label>
+        <input id="model" name="model" maxlength="80" placeholder="e.g. Gemma 4">
+      </div>
+      <div class="field">
+        <label for="contact">Your email (optional)</label>
+        <input id="contact" name="contact" type="email" maxlength="200" autocomplete="email" placeholder="Only if you'd like a reply.">
+      </div>
+      <div class="hp" aria-hidden="true"><label for="website">Leave empty</label><input id="website" name="website" tabindex="-1" autocomplete="off"></div>
+      <button type="submit" id="send">Send Report</button>
+      <div id="status" role="status" aria-live="polite"></div>
+    </form>
+  </div>
+</main>
+<script>
+// The model name can come from the app's link (?model=...).
+const q = new URLSearchParams(location.search);
+if (q.get("model")) document.getElementById("model").value = q.get("model").slice(0, 80);
+
+const opened = Date.now();
+const form = document.getElementById("f"), status = document.getElementById("status"), send = document.getElementById("send");
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(form));
+  if ((data.details || "").trim().length < 3) { status.textContent = "Tell us what went wrong."; return; }
+  data.elapsed = Date.now() - opened;
+  send.disabled = true; status.textContent = "Sending…";
+  try {
+    const r = await fetch("/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+    const out = await r.json().catch(() => ({}));
+    if (!r.ok || !out.ok) throw new Error(out.error || "Couldn't send right now. Try again later.");
+    document.getElementById("form-wrap").innerHTML = '<div class="done"><p>Sent. Thank you — reports help make the app better.</p><p>You can close this page.</p></div>';
+  } catch (err) { status.textContent = err.message; send.disabled = false; }
+});
+
+// Faint pixels drifting up, like the app's disclaimer.
+const c = document.getElementById("px"), ctx = c.getContext("2d");
+let seed = 21; const rnd = (a, b) => { seed = (seed * 16807) % 2147483647; return a + (seed / 2147483647) * (b - a); };
+const dots = Array.from({ length: 70 }, () => ({ x: rnd(0,1), y: rnd(0,1), s: Math.round(rnd(2,4.5)), v: rnd(.008,.025), w: rnd(4,14), p: rnd(0,6.28), o: rnd(.06,.16) }));
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function frame(now) {
+  const dpr = devicePixelRatio || 1, W = innerWidth, H = innerHeight;
+  if (c.width !== W * dpr) { c.width = W * dpr; c.height = H * dpr; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  const t = still ? 0 : now / 1000;
+  for (const d of dots) {
+    let y = (d.y - t * d.v) % 1; if (y < 0) y += 1;
+    const edge = Math.min(1, Math.min(y, 1 - y) / .12);
+    ctx.fillStyle = `rgba(20,20,20,${d.o * edge})`;
+    ctx.fillRect(d.x * W + Math.sin(t * .4 + d.p) * d.w, y * (H + 20) - 10, d.s, d.s);
+  }
+  if (!still) requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

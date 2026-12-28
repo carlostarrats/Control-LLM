@@ -41,7 +41,15 @@ struct LLMModelInfo: Identifiable {
         
         // Detect model info from filename patterns (no hardcoded names)
         let lowercaseFilename = filename.lowercased()
-        
+
+        // Models in the download catalog describe themselves; the patterns
+        // below cover older files a user may still have installed.
+        if let entry = ModelCatalog.model(filename) {
+            self.name = entry.name
+            self.provider = entry.provider
+            self.description = entry.description
+            self.size = entry.size
+        } else
         // Detect model type and provider with improved accuracy
         if lowercaseFilename.contains("gemma") {
             self.provider = NSLocalizedString("Google", comment: "")
@@ -167,7 +175,7 @@ struct LLMModelInfo: Identifiable {
         } else if lowercaseFilename.contains("llama") && lowercaseFilename.contains("3.2") {
             displayName = displayName.replacingOccurrences(of: "Llama3.2", with: "Llama 3.2")
         }
-        self.displayName = displayName
+        self.displayName = ModelCatalog.model(filename)?.name ?? displayName
         
         // Check if model file exists in Models directory or bundle root
         var found = false

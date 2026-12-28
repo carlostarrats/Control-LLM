@@ -246,24 +246,6 @@ class ShortcutsService: NSObject {
         return responses
     }
     
-    /// Update system prompt for behavior steering
-    func updateSystemPrompt(_ prompt: String, behaviorType: String) async throws {
-        SecureLogger.log("Updating system prompt via Shortcuts for behavior: \(behaviorType)", sensitiveData: prompt)
-        
-        // TODO: Integrate with your existing system prompt management
-        // This should update the same system prompt that the app uses
-        
-        // Simulate processing for now
-        try await Task.sleep(nanoseconds: 1_000_000_000) // 1 second delay
-        
-        // Store the prompt
-        UserDefaults.standard.set(prompt, forKey: "SystemPrompt_\(behaviorType)")
-        
-        // Donate the intent for future suggestions
-        let intent = SystemPromptSteeringIntent(promptText: prompt, behaviorType: behaviorType)
-        try await intent.donate()
-        
-    }
 }
 
 // MARK: - Error Types
@@ -320,15 +302,12 @@ enum ShortcutsError: Error, LocalizedError {
             return "Message Response: \(response)"
         case .chain:
             return "Chain Response: \(response)"
-        case .systemPrompt:
-            return "System Prompt Updated: \(response)"
         }
     }
     
     enum ResponseType {
         case message
         case chain
-        case systemPrompt
     }
 }
 

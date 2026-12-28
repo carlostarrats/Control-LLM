@@ -41,7 +41,8 @@ final class HybridLLMService: ObservableObject {
 
     @Published private(set) var modelState: ModelState = .unloaded
     @Published private(set) var generationState: GenerationState = .idle
-    /// Average wall-clock time of completed answers, persisted across launches.
+    /// Average time from the start of an answer to its first word, over the
+    /// last 20 answers (kept across launches). Model loading isn't counted.
     @Published private(set) var averageResponseDuration: TimeInterval = 0
 
     var isModelLoaded: Bool {
@@ -158,6 +159,7 @@ final class HybridLLMService: ObservableObject {
     @discardableResult
     func generateResponse(
         userText: String,
+        document: AttachedFile? = nil,
         maxTokens: Int = 2048,
         onToken: @escaping (String) async -> Void
     ) async throws -> GenerationOutcome {
@@ -182,17 +184,23 @@ final class HybridLLMService: ObservableObject {
                 ShortcutsIntegrationHelper.shared.donateMessageSent(message: userText)
 
                 let started = Date()
+                var firstWord: TimeInterval?
                 var outcome = GenerationOutcome.complete
                 do {
-                    for try await piece in engine.generate(userText, maxTokens: maxTokens) {
+                    for try await piece in engine.generate(userText, document: document, maxTokens: maxTokens) {
                         try Task.checkCancellation()
+                        if firstWord == nil {
+                            // Recorded now, so a stopped answer still counts.
+                            let seconds = Date().timeIntervalSince(started)
+                            firstWord = seconds
+                            recordLatency(seconds)
+                        }
                         await onToken(piece)
                     }
                 } catch LLMServiceError.tokenLimitReached {
                     outcome = .truncated
                 }
                 try Task.checkCancellation()
-                recordLatency(Date().timeIntervalSince(started))
                 return outcome
             } onCancel: {
                 Task { @MainActor in self.markStopping(id) }
@@ -243,26 +251,26 @@ final class HybridLLMService: ObservableObject {
     }
 }
 
-/// Running average of answer times, stored with the keys the old ChatViewModel used.
+/// Time to first word for the most recent answers. Stored under new keys:
+/// the old ones held whole-answer times, which aren't comparable.
 private struct ResponseLatency {
-    var total: TimeInterval = 0
-    var count = 0
-    var average: TimeInterval { count > 0 ? total / Double(count) : 0 }
+    static let window = 20
+    var recent: [TimeInterval] = []
+    var average: TimeInterval { recent.isEmpty ? 0 : recent.reduce(0, +) / Double(recent.count) }
 
     mutating func record(_ seconds: TimeInterval) {
-        total += seconds
-        count += 1
+        recent.append(seconds)
+        if recent.count > Self.window { recent.removeFirst(recent.count - Self.window) }
     }
 
     static func load() -> ResponseLatency {
-        ResponseLatency(total: SecureStorage.retrieveDouble(forKey: "TotalResponseTime") ?? 0,
-                        count: SecureStorage.retrieveInt(forKey: "ResponseCount") ?? 0)
+        // Whole-answer times from older versions; nothing reads them now.
+        for key in ["TotalResponseTime", "ResponseCount", "AverageResponseTime"] { SecureStorage.remove(forKey: key) }
+        return ResponseLatency(recent: SecureStorage.retrieve([TimeInterval].self, forKey: "FirstWordLatencies") ?? [])
     }
 
     func save() {
-        SecureStorage.storeDouble(average, forKey: "AverageResponseTime")
-        SecureStorage.storeDouble(total, forKey: "TotalResponseTime")
-        SecureStorage.storeInt(count, forKey: "ResponseCount")
+        SecureStorage.store(recent, forKey: "FirstWordLatencies")
     }
 }
 

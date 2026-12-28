@@ -2,8 +2,9 @@
 //  RootChatView.swift
 //  Control LLM
 //
-//  The new home screen: chat is home. One question, one answer, no history.
-//  Screensaver toggle at top-center; Settings via swipe-up bottom sheet.
+//  The home screen is the chat: one question and answer on screen at a time,
+//  with this session's earlier ones a pull away. Screensaver toggle top-left,
+//  page counter top-center, Settings top-right.
 //
 
 import SwiftUI
@@ -32,9 +33,7 @@ struct RootChatView: View {
                     Button {
                         showScreensaver = true
                     } label: {
-                        Image(systemName: "circle.dotted")
-                            .font(.system(size: 20))
-                            .foregroundColor(colorManager.greyTextColor)
+                        DotIconView(points: DotIcons.circle, color: colorManager.questionColor)
                             .frame(width: 44, height: 44)
                     }
                     .accessibilityLabel("Screensaver")
@@ -44,46 +43,67 @@ struct RootChatView: View {
                     Button {
                         showSettings = true
                     } label: {
-                        DottedGear(color: colorManager.greyTextColor)
+                        DottedGear(color: colorManager.questionColor)
                             .frame(width: 44, height: 44)
                     }
                     .accessibilityLabel("Settings")
                 }
+                .overlay {
+                    // Shown once there's something to flip back to.
+                    if chat.turns.count > 1 {
+                        Text("\(chat.viewing + 1) / \(chat.turns.count)")
+                            .font(.custom("IBMPlexMono", size: 13))
+                            .monospacedDigit()
+                            .foregroundColor(colorManager.questionColor)
+                            .contentTransition(.numericText())
+                            .animation(.easeOut(duration: 0.2), value: chat.viewing)
+                            .accessibilityLabel("Question \(chat.viewing + 1) of \(chat.turns.count)")
+                    }
+                }
                 .padding(.horizontal, 8)
                 .padding(.top, 4)
 
-                QuestionAnswerView(chat: chat)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 40)
+                ChatPager(chat: chat)
 
                 ChatInputBar(
                     text: $input,
                     isGenerating: chat.isGenerating,
                     onSend: { chat.send(input); input = "" },
                     onStop: { chat.stop() },
-                    onAttach: { /* Task 9: file attach */ }
+                    attachment: chat.attachment,
+                    canSendWithoutText: chat.canSendWithoutText,
+                    onPickFile: { url in
+                        chat.attach(named: url.lastPathComponent) { try await AttachmentReader.read(fileAt: url) }
+                    },
+                    onPickPhoto: { item in
+                        let name = NSLocalizedString("Photo", comment: "")
+                        chat.attach(named: name) {
+                            guard let data = try await item.loadTransferable(type: Data.self) else {
+                                throw AttachmentReader.Failure.unreadable
+                            }
+                            return try await AttachmentReader.read(imageData: data, name: name)
+                        }
+                    },
+                    onRemoveAttachment: { chat.removeAttachment() },
+                    isCovered: showSettings || showScreensaver
                 )
                 .padding(.horizontal, 20)
                 .padding(.bottom, 6)
             }
+            // On iPad, a readable column instead of lines running the full width.
+            .frame(maxWidth: 720)
         }
         .preferredColorScheme(.dark)
         // Load the selected model up front so the first answer starts quickly.
         .task { await HybridLLMService.shared.preloadSelectedModel() }
         .fullScreenCover(isPresented: $showScreensaver) {
-            ZStack {
-                Color.black.ignoresSafeArea()
-                Text("screensaver — Task 7")
-                    .font(.custom("IBMPlexMono", size: 14))
-                    .foregroundColor(Color(hex: "#666666"))
-            }
-            .onTapGesture { showScreensaver = false }
+            AvatarScreen(chat: chat) { showScreensaver = false }
+                .environmentObject(colorManager)
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()
                 .environmentObject(colorManager)
-                .presentationDragIndicator(.visible)
+                .presentationDragIndicator(.hidden)  // SettingsView draws its own, matching the other sheets
         }
     }
 }

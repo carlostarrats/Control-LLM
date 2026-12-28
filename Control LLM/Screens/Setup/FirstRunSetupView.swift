@@ -59,7 +59,7 @@ struct FirstRunSetupView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     // Slice 1: Top section - CONTROL V1.1 left, 80GB AVAILABLE right
                     HStack {
-                        Text(NSLocalizedString("CONTROL V1.3", comment: ""))
+                        Text("CONTROL V" + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""))
                             .font(.custom("IBMPlexMono", size: 12))
                             .fontWeight(.bold)
                             .foregroundColor(Color(hex: "141414"))
@@ -75,6 +75,10 @@ struct FirstRunSetupView: View {
                     .padding(.top, 20)
                     
                     // Slice 2: PROCESSING...
+                    // Removed once the app opens on top, so its endless blink
+                    // doesn't keep running underneath for the whole session.
+                    Group {
+                      if !showMainApp {
                         Text(NSLocalizedString("PROCESSING...", comment: ""))
                             .font(.custom("IBMPlexMono", size: 12))
                             .fontWeight(.bold)
@@ -87,6 +91,8 @@ struct FirstRunSetupView: View {
                             .onDisappear {
                                 stopBlinking()
                             }
+                      }
+                    }
                         .padding(.horizontal, 20)
                         .padding(.top, 8)
                     
@@ -157,8 +163,8 @@ struct FirstRunSetupView: View {
                         .padding(.top, 4)
                         .opacity(showMemory ? 1.0 : 0.0)
                         
-                        // Slice 6: GEMMA 3 (40pt indentation + 30pt shift)
-                        Text(NSLocalizedString("GEMMA 3", comment: ""))
+                        // Slice 6: GEMMA 4 (40pt indentation + 30pt shift)
+                        Text(NSLocalizedString("GEMMA 4", comment: ""))
                             .font(.custom("IBMPlexMono", size: 12))
                             .fontWeight(.bold)
                             .foregroundColor(Color(hex: "141414"))
@@ -167,8 +173,8 @@ struct FirstRunSetupView: View {
                             .padding(.top, 4)
                             .opacity(showGemma ? 1.0 : 0.0)
                         
-                        // Slice 7: LLAMA 3.2 (80pt indentation - 40pt from GEMMA + 30pt shift)
-                        Text(NSLocalizedString("LLAMA 3.2", comment: ""))
+                        // Slice 7: LFM3 (80pt indentation - 40pt from GEMMA 4 + 30pt shift)
+                        Text(NSLocalizedString("LFM3", comment: ""))
                             .font(.custom("IBMPlexMono", size: 12))
                             .fontWeight(.bold)
                             .foregroundColor(Color(hex: "141414"))
@@ -177,8 +183,8 @@ struct FirstRunSetupView: View {
                             .padding(.top, 4)
                             .opacity(showLlama ? 1.0 : 0.0)
                         
-                        // Slice 8: SMOLLM2 (120pt indentation - 40pt from LLAMA + 30pt shift)
-                        Text(NSLocalizedString("SMOLLM2", comment: ""))
+                        // Slice 8: SMOLLM3 (120pt indentation - 40pt from LFM3 + 30pt shift)
+                        Text(NSLocalizedString("SMOLLM3", comment: ""))
                             .font(.custom("IBMPlexMono", size: 12))
                             .fontWeight(.bold)
                             .foregroundColor(Color(hex: "141414"))
@@ -187,7 +193,7 @@ struct FirstRunSetupView: View {
                             .padding(.top, 4)
                             .opacity(showSmollm ? 1.0 : 0.0)
                         
-                        // Slice 9: // HUGGING FACE QWEN 3
+                        // Slice 9: // HUGGING FACE QWEN 3.5
                         HStack {
                             Text("// \(NSLocalizedString("HUGGING FACE", comment: ""))")
                                 .font(.custom("IBMPlexMono", size: 12))
@@ -195,7 +201,7 @@ struct FirstRunSetupView: View {
                                 .foregroundColor(Color(hex: "141414"))
                                 .opacity(showHuggingFace ? 1.0 : 0.0)
                             
-                            Text(NSLocalizedString("QWEN 3", comment: ""))
+                            Text(NSLocalizedString("QWEN 3.5", comment: ""))
                                 .font(.custom("IBMPlexMono", size: 12))
                                 .fontWeight(.bold)
                                 .foregroundColor(Color(hex: "141414"))
@@ -439,11 +445,7 @@ struct FirstRunSetupView: View {
         }
         .fullScreenCover(isPresented: $showMainApp) {
             BackgroundSecurityView {
-                RootChatView()
-                    .environmentObject(ColorManager.shared)
-                    .onAppear {
-                        ColorManager.shared.refreshColors()
-                    }
+                FirstOpenFlow()
             }
         }
     }

@@ -10,43 +10,27 @@ struct FAQView: View {
                 VStack(spacing: 0) {
                     // Enhanced grab bar with larger invisible touch area
                     RoundedRectangle(cornerRadius: 3)
-                        .fill(ColorManager.shared.greenColor)
+                        .fill(ColorManager.shared.whiteTextColor)
                         .frame(width: 50, height: 6)
                         .padding(.top, 8)
                         .padding(.bottom, 12)
                         .contentShape(Rectangle())
                         .frame(width: UIDevice.current.userInterfaceIdiom == .pad ? 120 : 80, height: UIDevice.current.userInterfaceIdiom == .pad ? 50 : 40)
-                        .gesture(
-                            DragGesture()
-                                .onChanged { value in
-                                    // Visual feedback during drag
-                                }
-                                .onEnded { value in
-                                    // More sensitive dismissal - reduce threshold
-                                    if value.translation.height > 20 {
-                                        dismiss()
-                                    }
-                                }
-                        )
 
                     HStack {
                         HStack(spacing: 8) {
-                            Image(systemName: "info.circle")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(ColorManager.shared.purpleColor)
+                            DotIconView(points: DotIcons.questionCircle, color: ColorManager.shared.greyTextColor, size: 18)
 
                             Text(NSLocalizedString("FAQS", comment: ""))
                                 .font(.custom("IBMPlexMono", size: 12))
-                                .foregroundColor(ColorManager.shared.purpleColor)
+                                .foregroundColor(ColorManager.shared.greyTextColor)
                         }
                         .padding(.leading, 20)
 
                         Spacer()
 
                         Button(action: { dismiss() }) {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(ColorManager.shared.orangeColor)
+                            DotIconView(points: DotIcons.xmark, color: ColorManager.shared.whiteTextColor, size: 18)
                                 .frame(width: 20, height: 20)
                                 .contentShape(Rectangle())
                                 .frame(width: 44, height: 44)
@@ -75,21 +59,26 @@ struct FAQView: View {
             }
             .background(Color(hex: "#1D1D1D"))
         }
+        .navigationViewStyle(.stack)
     }
 
     private var faqItems: [FAQItem] {
         [
             FAQItem(
                 question: NSLocalizedString("Chat History", comment: ""),
-                answer: NSLocalizedString("Chat history is temporary and automatically resets when you close and reopen the app. If you keep the app open in the background, your chat history will reset after 24 hours to ensure privacy.", comment: "")
+                answer: NSLocalizedString("Chat history is temporary. It is cleared when the app is fully closed, and questions older than 24 hours are removed.", comment: "")
             ),
             FAQItem(
                 question: NSLocalizedString("Control Units", comment: ""),
-                answer: NSLocalizedString("Three LLM avatars are available in Appearance settings. These are purely cosmetic choices to personalize your chat experience.", comment: "")
+                answer: NSLocalizedString("Three avatars are available in Appearance settings. Tap the circle at the top left of the chat to see yours full screen, and talk with it there (see Voice).", comment: "")
             ),
             FAQItem(
                 question: NSLocalizedString("File Processing", comment: ""),
-                answer: NSLocalizedString("The app supports these file types: .txt, .md, .rtf, .pdf, .jpg, .jpeg, .png, .heic, .doc, .docx.\n\nFor documents and images with text, the app uses rule-based text analysis and pattern matching rather than LLM processing. This approach is fast and efficient, though the analysis is limited compared to what larger cloud-based models can provide.", comment: "")
+                answer: NSLocalizedString("Tap the paperclip to attach a photo or a file: PDF, text, Markdown, CSV, JSON or RTF. The app reads the text on your device, including text in photos, screenshots and scanned PDFs, and sends it to the model with your question. Send without typing to get a summary.\n\nThe models read text, not pictures. Long files are cut to their first part (about 2,000 words) so there's room for the answer. Files never leave your device.", comment: "")
+            ),
+            FAQItem(
+                question: NSLocalizedString("Getting Help", comment: ""),
+                answer: NSLocalizedString("These models are not a substitute for a doctor, therapist or emergency service, and they can be wrong. If you're in crisis or thinking about harming yourself, contact your local emergency number. In the US, call or text 988 (Suicide & Crisis Lifeline). Elsewhere, findahelpline.com lists free, confidential support in your country.", comment: "")
             ),
             FAQItem(
                 question: NSLocalizedString("iOS Shortcuts Integration", comment: ""),
@@ -97,7 +86,7 @@ struct FAQView: View {
             ),
             FAQItem(
                 question: NSLocalizedString("Language", comment: ""),
-                answer: NSLocalizedString("English is the default language, though various models support multiple languages. The app automatically uses your iOS localization settings when supported. Unsupported languages will default to English.", comment: "")
+                answer: NSLocalizedString("English is the default language, though various models support multiple languages. The app automatically uses your iOS localization settings when supported. Unsupported languages will default to English. Speaking and listening use your device's language.", comment: "")
             ),
             FAQItem(
                 question: NSLocalizedString("LLM Models", comment: ""),
@@ -105,15 +94,19 @@ struct FAQView: View {
             ),
             FAQItem(
                 question: NSLocalizedString("LLM Terms", comment: ""),
-                answer: NSLocalizedString("LLM models within this app are subject to their respective licenses:\n\nLlama 3.2: Subject to Meta's Custom License. Users must comply with Meta's Acceptable Use Policy and license terms.\nGemma 3, Qwen 3, SmolLM2: Licensed under Apache 2.0.\n\nUsers are responsible for ensuring their use of this application complies with all applicable model licenses and terms of service.\n\nFor full license details, please refer to the original model repositories found within the Credits section in Settings.", comment: "")
+                answer: NSLocalizedString("LLM models within this app are subject to their respective licenses:\n\nLFM2.5 and LFM3 (Liquid AI): LFM Open License v1.0.\nQwen3.5, SmolLM3, Granite 4.2, Gemma 4: Apache 2.0.\n\nModels downloaded with earlier versions of the app (Llama 3.2, Gemma 3, Qwen 3, SmolLM2) keep their own licenses.\n\nUsers are responsible for ensuring their use of this application complies with all applicable model licenses and terms of service.\n\nFor full license details, please refer to the original model repositories found within the Credits section in Settings.", comment: "")
             ),
             FAQItem(
                 question: NSLocalizedString("Privacy", comment: ""),
-                answer: NSLocalizedString("This app stores all data on your device only - nothing is saved or shared, and no account exists. To remove all data, delete the app.", comment: "")
+                answer: NSLocalizedString("This app stores all data on your device only - nothing is saved or shared, and no account exists. Your voice is turned into text on your device and never leaves it. The app goes online only to download the models you choose. To remove all data, delete the app.", comment: "")
             ),
             FAQItem(
                 question: NSLocalizedString("UI Color", comment: ""),
-                answer: NSLocalizedString("All text colors can be customized in Appearance settings, allowing you to create your preferred visual theme.", comment: "")
+                answer: NSLocalizedString("Two colors can be changed in Appearance settings: the question and icons, which also colors all text in Settings, and the answer.", comment: "")
+            ),
+            FAQItem(
+                question: NSLocalizedString("Voice", comment: ""),
+                answer: NSLocalizedString("Tap the wave next to the text box to speak instead of typing.\n\nOn the avatar screen, tap the wave at the bottom to talk with the model: it listens until you pause, answers out loud, then listens again. Tap the wave again to stop. Your questions and answers also appear in the chat.\n\nEverything runs on your device. For a more natural voice, download an Enhanced or Premium voice in Settings > Accessibility > Spoken Content > Voices.", comment: "")
             )
         ]
     }
@@ -142,9 +135,7 @@ struct FAQItemView: View {
                     
                     Spacer()
                     
-                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(ColorManager.shared.whiteTextColor)
+                    DotIconView(points: (isExpanded ? DotIcons.chevronUp : DotIcons.chevronDown), color: ColorManager.shared.whiteTextColor, size: 18)
                 }
                 .padding(.horizontal, 4)
                 .padding(.vertical, 12)
@@ -157,7 +148,7 @@ struct FAQItemView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(item.answer)
                         .font(.custom("IBMPlexMono", size: 14))
-                        .foregroundColor(ColorManager.shared.orangeColor)
+                        .foregroundColor(ColorManager.shared.greyTextColor)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 4)

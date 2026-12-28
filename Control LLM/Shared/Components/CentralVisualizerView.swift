@@ -1,11 +1,34 @@
 import SwiftUI
 import Liquid
 
+/// Mycroft. The layers are the original's, untouched. Only the clock changed.
+///
+/// The original stepped the phase 15 times a second and eased each step over
+/// 0.4s, so every step cut the previous ease off mid-way: that was the
+/// stutter. Those per-step animations also overrode the 0.8s repeating
+/// animation on `isAnimating`, so on screen the layers always sat at their
+/// "animating" values. Here the phase runs continuously at the same speed
+/// (2.4 per second, starting at 1.0) and `isAnimating` is simply on, which is
+/// the same picture without the stepping.
 struct CentralVisualizerView: View {
-    // Voice functionality removed
-    @State private var isAnimating = false
-    @State private var animationPhase: Double = 0
-    @State private var continuousAnimationTimer: Timer?
+    var hueShift: Double = 0.0
+    var saturationLevel: Double = 1.0
+    var brightnessLevel: Double = 1.0
+
+    @State private var start = Date()
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { context in
+            MycroftLayers(animationPhase: 1.0 + context.date.timeIntervalSince(start) * 2.4,
+                          hueShift: hueShift, saturationLevel: saturationLevel,
+                          brightnessLevel: brightnessLevel)
+        }
+    }
+}
+
+private struct MycroftLayers: View {
+    private let isAnimating = true
+    let animationPhase: Double
     var hueShift: Double = 0.0 // 0.0 = original, 1.0 = full spectrum rotation
     var saturationLevel: Double = 1.0 // 1.0 = full saturation, 0.0 = black and white
     var brightnessLevel: Double = 1.0 // 1.0 = full brightness, 0.0 = black
@@ -445,37 +468,7 @@ struct CentralVisualizerView: View {
 
         .shadow(color: isAnimating ? applyHueShift(to: Color(hex: "#FF00D0").opacity(0.6)) : Color.clear,
                 radius: isAnimating ? 20 + sin(animationPhase * 0.3) * 10 : 0)
-        .animation(
-            isAnimating ?
-                .easeInOut(duration: 0.8).repeatForever(autoreverses: true) :
-                .easeOut(duration: 0.5),
-            value: isAnimating
-        )
-        .animation(.easeInOut(duration: 0.4), value: animationPhase)
-        .onAppear {
-            // PERFORMANCE FIX: Pre-calculate expensive color transformations
-            precalculateColors()
-            
-            // Start the speech animation cycle smoothly
-            withAnimation(.easeInOut(duration: 3.0).repeatForever(autoreverses: true)) {
-                animationPhase = 1.0
-            }
-            
-            // Start continuous animation timer
-            startContinuousAnimation()
-            
-            // Enable animations
-            isAnimating = true
-        }
-        .onDisappear {
-            stopContinuousAnimation()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
-            stopContinuousAnimation()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
-            startContinuousAnimation()
-        }
+        .onAppear { precalculateColors() }
         // Speech animation disabled - keep visualizer in default state
         // .onChange(of: isSpeaking) { _, newValue in
         //     if newValue {
@@ -485,19 +478,6 @@ struct CentralVisualizerView: View {
         //     }
         // }
 
-    }
-    
-    // Function to start continuous animation timer
-    func startContinuousAnimation() {
-        continuousAnimationTimer = Timer.scheduledTimer(withTimeInterval: 1.0/15.0, repeats: true) { _ in
-            animationPhase += 0.16  // Adjusted for 15 FPS (visually imperceptible change)
-        }
-    }
-    
-    // Function to stop continuous animation timer
-    func stopContinuousAnimation() {
-        continuousAnimationTimer?.invalidate()
-        continuousAnimationTimer = nil
     }
 }
 

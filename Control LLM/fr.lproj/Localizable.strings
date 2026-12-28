@@ -166,7 +166,6 @@
 "LLM Models" = "Modèles LLM";
 "Multiple models are available in Settings, each varying in size and capability. Model performance depends on your device - newer phones typically handle larger, more powerful models better, while smaller models are optimized for older devices." = "Plusieurs modèles sont disponibles dans les paramètres, chacun variant en taille et en capacité. Les performances du modèle dépendent de votre appareil : les téléphones plus récents gèrent généralement mieux les modèles plus grands et plus puissants, tandis que les modèles plus petits sont optimisés pour les appareils plus anciens.";
 "Chat History" = "Historique des discussions";
-"Chat history is temporary and automatically resets when you close and reopen the app. If you keep the app open in the background, your chat history will reset after 24 hours to ensure privacy." = "L'historique des discussions est temporaire et se réinitialise automatiquement lorsque vous fermez et rouvrez l'application. Si vous gardez l'application ouverte en arrière-plan, votre historique de discussion se réinitialisera après 24 heures pour assurer la confidentialité.";
 "No chat history is saved. Messages in the chat window gradually fade over 7 days until completely erased, ensuring complete privacy and freeing up device storage." = "Aucun historique de discussion n'est enregistré. Les messages dans la fenêtre de discussion disparaissent progressivement sur 7 jours jusqu'à leur suppression complète, garantissant une confidentialité totale et libérant de l'espace de stockage sur l'appareil.";
 "Language" = "Langue";
 "English is the default language, though various models support multiple languages. The app automatically uses your iOS localization settings when supported. Unsupported languages will default to English." = "L'interface de l'application prend en charge l'anglais, l'espagnol et le français. Pour les autres langues, l'interface reste en anglais, mais le LLM discute automatiquement dans votre langue préférée via la localisation.";
@@ -340,11 +339,11 @@
 "TEMP" = "TEMP";
 "MEMORY" = "MÉMOIRE";
 "ORGANIZING FILE" = "ORGANISATION DES FICHIERS";
-"GEMMA 3" = "GEMMA 3";
-"LLAMA 3.2" = "LLAMA 3.2";
-"SMOLLM2" = "SMOLLM2";
+"GEMMA 4" = "GEMMA 4";
+"LFM3" = "LFM3";
+"SMOLLM3" = "SMOLLM3";
 "HUGGING FACE" = "HUGGING FACE";
-"QWEN 3" = "QWEN 3";
+"QWEN 3.5" = "QWEN 3.5";
 "OPEN SOURCE" = "CODE OUVERT";
 "SYSTEM" = "SYSTÈME";
 "SETUP" = "CONFIGURATION";
@@ -365,3 +364,101 @@
 // File Upload Messages
 "File Upload" = "Téléchargement de fichier";
 "File received, what's next?" = "Fichier reçu, que voulez-vous faire ensuite ?";
+
+/* Models, voice and FAQ updates (Dec 2026) */
+"Three avatars are available in Appearance settings. Tap the circle at the top left of the chat to see yours full screen, and talk with it there (see Voice)." = "Trois avatars sont disponibles dans les réglages Apparence. Touchez le cercle en haut à gauche du chat pour l'afficher en plein écran et lui parler (voir Voix).";
+"English is the default language, though various models support multiple languages. The app automatically uses your iOS localization settings when supported. Unsupported languages will default to English. Speaking and listening use your device's language." = "L'anglais est la langue par défaut, mais plusieurs modèles prennent en charge plusieurs langues. L'app utilise automatiquement les réglages de langue d'iOS lorsqu'ils sont pris en charge. Les langues non prises en charge passent à l'anglais. La voix utilise la langue de votre appareil.";
+"LLM models within this app are subject to their respective licenses:\n\nLFM2.5 and LFM3 (Liquid AI): LFM Open License v1.0.\nQwen3.5, SmolLM3, Granite 4.2, Gemma 4: Apache 2.0.\n\nModels downloaded with earlier versions of the app (Llama 3.2, Gemma 3, Qwen 3, SmolLM2) keep their own licenses.\n\nUsers are responsible for ensuring their use of this application complies with all applicable model licenses and terms of service.\n\nFor full license details, please refer to the original model repositories found within the Credits section in Settings." = "Les modèles de cette app sont soumis à leurs licences respectives :\n\nLFM2.5 et LFM3 (Liquid AI) : LFM Open License v1.0.\nQwen3.5, SmolLM3, Granite 4.2, Gemma 4 : Apache 2.0.\n\nLes modèles téléchargés avec des versions antérieures de l'app (Llama 3.2, Gemma 3, Qwen 3, SmolLM2) conservent leurs propres licences.\n\nLes utilisateurs sont responsables du respect de toutes les licences et conditions d'utilisation applicables.\n\nPour le détail des licences, consultez les dépôts d'origine des modèles dans la section Crédits des Réglages.";
+"This app stores all data on your device only - nothing is saved or shared, and no account exists. Your voice is turned into text on your device and never leaves it. The app goes online only to download the models you choose. To remove all data, delete the app." = "Cette app stocke toutes les données uniquement sur votre appareil : rien n'est enregistré ni partagé, et aucun compte n'existe. Votre voix est transcrite sur votre appareil et ne le quitte jamais. L'app ne se connecte à internet que pour télécharger les modèles que vous choisissez. Pour supprimer toutes les données, supprimez l'app.";
+"Three colors can be changed in Appearance settings: the question and chat icons, the question's background, and the answer." = "Trois couleurs peuvent être modifiées dans les réglages Apparence : la question et les icônes du chat, le fond de la question et la réponse.";
+"Voice" = "Voix";
+"Tap the wave next to the text box to speak instead of typing.\n\nOn the avatar screen, tap the wave at the bottom to talk with the model: it listens until you pause, answers out loud, then listens again. Tap the wave again to stop. Your questions and answers also appear in the chat.\n\nEverything runs on your device. For a more natural voice, download an Enhanced or Premium voice in Settings > Accessibility > Spoken Content > Voices." = "Touchez l'onde à côté du champ de texte pour parler au lieu de taper.\n\nSur l'écran de l'avatar, touchez l'onde en bas pour parler au modèle : il écoute jusqu'à ce que vous fassiez une pause, répond à voix haute, puis écoute à nouveau. Touchez à nouveau l'onde pour arrêter. Vos questions et réponses apparaissent aussi dans le chat.\n\nTout fonctionne sur votre appareil. Pour une voix plus naturelle, téléchargez une voix Améliorée ou Premium dans Réglages > Accessibilité > Contenu énoncé > Voix.";
+"Listening…" = "Écoute…";
+"Allow the microphone and speech recognition in Settings to talk." = "Autorisez le micro et la reconnaissance vocale dans Réglages pour parler.";
+"Couldn't start listening." = "Impossible de commencer l'écoute.";
+"This device can't recognize speech offline in this language." = "Cet appareil ne peut pas reconnaître la voix hors ligne dans cette langue.";
+"Fastest and smallest. Good for everyday questions" = "Le plus rapide et le plus léger. Idéal pour les questions du quotidien";
+"Very strong for its size. Follows instructions closely | 16 languages" = "Très performant pour sa taille. Suit bien les instructions | 16 langues";
+"Reasoning, coding and many languages" = "Raisonnement, code et de nombreuses langues";
+"More knowledge than the 1.2B, still quick" = "Plus de connaissances que le 1.2B, toujours rapide";
+"Fully open model with long answers and good writing" = "Modèle entièrement ouvert, réponses longues et bonne rédaction";
+"Strongest reasoning and math here | 12 languages" = "Le meilleur en raisonnement et en maths | 12 langues";
+"Google's newest small model. Best on phones with 8 GB of memory or more" = "Le plus récent petit modèle de Google. Idéal sur les téléphones avec 8 Go de mémoire ou plus";
+
+/* File attach and two-color appearance (Dec 2026) */
+"Tap the paperclip to attach a photo or a file: PDF, text, Markdown, CSV, JSON or RTF. The app reads the text on your device, including text in photos, screenshots and scanned PDFs, and sends it to the model with your question. Send without typing to get a summary.\n\nThe models read text, not pictures. Long files are cut to their first part (about 2,000 words) so there's room for the answer. Files never leave your device." = "Touchez le trombone pour joindre une photo ou un fichier : PDF, texte, Markdown, CSV, JSON ou RTF. L'app lit le texte sur votre appareil, y compris le texte des photos, captures d'écran et PDF numérisés, et l'envoie au modèle avec votre question. Envoyez sans rien écrire pour obtenir un résumé.\n\nLes modèles lisent du texte, pas des images. Les longs fichiers sont coupés à leur première partie (environ 2 000 mots) pour laisser de la place à la réponse. Les fichiers ne quittent jamais votre appareil.";
+"Two colors can be changed in Appearance settings: the question and icons, which also colors all text in Settings, and the answer." = "Deux couleurs peuvent être modifiées dans les réglages Apparence : la question et les icônes, qui colore aussi tout le texte des Réglages, et la réponse.";
+"Question & icons colors your question, every icon and all text in Settings. Answer colors the answers." = "Question et icônes colore votre question, toutes les icônes et tout le texte des Réglages. Réponse colore les réponses.";
+"Photo" = "Photo";
+"File" = "Fichier";
+"Reading %@…" = "Lecture de %@…";
+"%@ · only the first part fits" = "%@ · seule la première partie tient";
+"Summarize this file." = "Résume ce fichier.";
+"This file is too large (50 MB at most)." = "Ce fichier est trop volumineux (50 Mo maximum).";
+"This file can't be read." = "Ce fichier ne peut pas être lu.";
+"No text found in this file." = "Aucun texte trouvé dans ce fichier.";
+"No text found in this image. The models read text, not pictures." = "Aucun texte trouvé dans cette image. Les modèles lisent du texte, pas des images.";
+
+/* Voice section in Models (Dec 2026) */
+"VOICE" = "VOIX";
+"Default" = "Par défaut";
+"Enhanced" = "Améliorée";
+"Premium" = "Premium";
+"For a more natural voice when the app talks back, download an Enhanced or Premium voice in Settings > Accessibility > Spoken Content > Voices. The app uses it automatically." = "Pour une voix plus naturelle quand l'app vous répond, téléchargez une voix Améliorée ou Premium dans Réglages > Accessibilité > Contenu énoncé > Voix. L'app l'utilise automatiquement.";
+"Your best installed voice is used automatically. More voices are in Settings > Accessibility > Spoken Content > Voices." = "Votre meilleure voix installée est utilisée automatiquement. D'autres voix sont dans Réglages > Accessibilité > Contenu énoncé > Voix.";
+
+"Everything stays on your device. Chats last only until you close the app, nothing is shared, and there's no account. The app goes online only to download the models you choose." = "Tout reste sur votre appareil. Les conversations ne durent que jusqu'à la fermeture de l'app, rien n'est partagé et il n'y a pas de compte. L'app ne se connecte à internet que pour télécharger les modèles que vous choisissez.";
+"Report an Answer" = "Signaler une réponse";
+"Report this answer" = "Signaler cette réponse";
+"Copies the answer and opens the report page" = "Copie la réponse et ouvre la page de signalement";
+
+/* App Icons page */
+"App Icons" = "Icônes de l’app";
+"APP ICONS" = "ICÔNES DE L’APP";
+
+"No microphone is available." = "Aucun micro n’est disponible.";
+
+/* Chat, voice and App Icons */
+"Answer" = "Réponse";
+"Ask anything." = "Demandez ce que vous voulez.";
+"Ask something…" = "Posez une question…";
+"Attach file" = "Joindre un fichier";
+"Back to chat" = "Retour au chat";
+"Copy answer" = "Copier la réponse";
+"Dictate" = "Dicter";
+"End conversation" = "Terminer la conversation";
+"FAQ" = "FAQ";
+"FAQS" = "FAQ";
+"Next question" = "Question suivante";
+"Previous question" = "Question précédente";
+"Processing" = "Traitement";
+"Question & icons" = "Question et icônes";
+"Remove file" = "Retirer le fichier";
+"Screensaver" = "Économiseur d’écran";
+"Send" = "Envoyer";
+"Stop" = "Arrêter";
+"Stop dictation" = "Arrêter la dictée";
+"Talk" = "Parler";
+"UNUSED MODELS" = "MODÈLES INUTILISÉS";
+"thinking…" = "réflexion…";
+"Classic" = "Classique";
+"Night" = "Nuit";
+"Paper" = "Papier";
+"Pixel" = "Pixel";
+"Halftone" = "Trame";
+"Smear" = "Traînée";
+"Glitch" = "Glitch";
+"Scanline" = "Balayage";
+"Amber" = "Ambre";
+"Meter" = "Jauge";
+"Smear White" = "Traînée blanche";
+"Crosshatch" = "Hachures";
+"Question %lld of %lld" = "Question %lld sur %lld";
+"Still getting speech ready. Try again in a moment." = "La reconnaissance vocale se prépare encore. Réessayez dans un instant.";
+"%.1f s to first word" = "%.1f s avant le premier mot";
+"Getting Help" = "Obtenir de l’aide";
+"These models are not a substitute for a doctor, therapist or emergency service, and they can be wrong. If you're in crisis or thinking about harming yourself, contact your local emergency number. In the US, call or text 988 (Suicide & Crisis Lifeline). Elsewhere, findahelpline.com lists free, confidential support in your country." = "Ces modèles ne remplacent pas un médecin, un thérapeute ou un service d’urgence, et ils peuvent se tromper. Si vous êtes en crise ou pensez à vous faire du mal, appelez le numéro d’urgence local. Aux États-Unis, appelez ou envoyez un SMS au 988 (Suicide & Crisis Lifeline). Ailleurs, findahelpline.com recense une aide gratuite et confidentielle dans votre pays.";
+"Loading model" = "Chargement du modèle";
+"Stopped." = "Arrêté.";
+
+"Chat history is temporary. It is cleared when the app is fully closed, and questions older than 24 hours are removed." = "L'historique des discussions est temporaire. Il est effacé lorsque l'application est complètement fermée, et les questions de plus de 24 heures sont supprimées.";

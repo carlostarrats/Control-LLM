@@ -200,6 +200,28 @@ int llm_bridge_apply_chat_template_messages(const char* const* roles, const char
         return (int)text.size();
     }
 
+    // Gemma 4's "<|turn>" format is newer than llama_chat_apply_template's
+    // built-in list, so write it here, as its GGUF template does with
+    // thinking off. The tokenizer adds BOS itself.
+    if (strstr(tmpl, "<|turn>") != NULL) {
+        std::string text;
+        for (int i = 0; i < n_messages; ++i) {
+            std::string role = roles[i] ? roles[i] : "";
+            std::string content = contents[i] ? contents[i] : "";
+            if (role == "assistant") role = "model";
+            if (role == "system") {
+                size_t b = content.find_first_not_of(" \n\t"), e = content.find_last_not_of(" \n\t");
+                content = b == std::string::npos ? "" : content.substr(b, e - b + 1);
+            }
+            text += "<|turn>" + role + "\n" + content + "<turn|>\n";
+        }
+        if (add_assistant_start) text += "<|turn>model\n";
+        pthread_mutex_unlock(&s_bridge_mutex);
+        if (text.size() >= (size_t)out_buf_len) return -(int)(text.size() + 1);
+        memcpy(out_buf, text.c_str(), text.size() + 1);
+        return (int)text.size();
+    }
+
     // Allocate a temporary vector of llama_chat_message
     std::vector<llama_chat_message> msgs;
     msgs.reserve((size_t)n_messages);
@@ -246,9 +268,8 @@ void* llm_bridge_load_model(const char* model_path) {
     }
 
     struct llama_model_params model_params = llama_model_default_params();
-    // Keep memory usage lower for simulator/device defaults
-    model_params.use_mmap = true;
-    model_params.use_mlock = false;
+    // Memory-map the file (no copy into RAM, and iOS can page it); never mlock.
+    model_params.load_mode = LLAMA_LOAD_MODE_MMAP;
     
     // Offload all layers to Metal on device. 999 means "every layer" (llama.cpp's
     // own default); -1, used before, offloads none. llama.cpp sets up Metal
@@ -262,8 +283,8 @@ void* llm_bridge_load_model(const char* model_path) {
     model_params.n_gpu_layers = metal_unavailable ? 0 : 999;
 #endif
     
-    NSLog(@"LlamaCppBridge: Attempting to load model with params: mmap=%d, mlock=%d, gpu_layers=%d", 
-          model_params.use_mmap, model_params.use_mlock, model_params.n_gpu_layers);
+    NSLog(@"LlamaCppBridge: Attempting to load model with params: load_mode=%d, gpu_layers=%d",
+          (int)model_params.load_mode, model_params.n_gpu_layers);
     
     s_model = llama_model_load_from_file(model_path, model_params);
     
@@ -350,18 +371,18 @@ void* llm_bridge_create_context(void* model) {
     
     if (is_large_model) {
         // Large models need larger context for good performance
-        ctx_params.n_ctx = 2048; // Larger context for 4B+ models
-        ctx_params.n_batch = 4096; // Larger batch size for efficiency
+        ctx_params.n_ctx = 4096; // room for an attached file, the question and the answer
+        ctx_params.n_batch = 4096; // the whole prompt is decoded in one batch, so n_batch >= n_ctx
         ctx_params.n_threads = 6; // More threads for large models
-        ctx_params.flash_attn = true; // Enable flash attention for large models (Phi-4, Gemma 3N)
-        NSLog(@"LlamaCppBridge: Using large model parameters (ctx=2048, batch=4096, threads=6, flash_attn=true) for %dB model", n_embd * n_layer / 1000000);
+        ctx_params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO; // llama.cpp turns it on where the model and GPU support it
+        NSLog(@"LlamaCppBridge: Using large model parameters (ctx=4096, batch=4096, threads=6, flash_attn=auto) for %dB model", n_embd * n_layer / 1000000);
     } else {
         // Small models (1-2B params): Gemma 3, Llama, Qwen 2.5, etc.
-        ctx_params.n_ctx = 1024; // Smaller context for 1-2B models
-        ctx_params.n_batch = 2048; // Smaller batch size
+        ctx_params.n_ctx = 4096; // room for an attached file, the question and the answer
+        ctx_params.n_batch = 4096; // the whole prompt is decoded in one batch, so n_batch >= n_ctx
         ctx_params.n_threads = 4; // Fewer threads
-        ctx_params.flash_attn = false; // Disable flash attention for small models (not needed)
-        NSLog(@"LlamaCppBridge: Using small model parameters (ctx=1024, batch=2048, threads=4, flash_attn=false) for %dB model", n_embd * n_layer / 1000000);
+        ctx_params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
+        NSLog(@"LlamaCppBridge: Using small model parameters (ctx=4096, batch=4096, threads=4, flash_attn=auto) for %dB model", n_embd * n_layer / 1000000);
     }
     
     ctx_params.abort_callback = bridge_abort_callback;

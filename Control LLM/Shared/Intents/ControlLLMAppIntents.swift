@@ -143,49 +143,6 @@ struct ChainMessagesIntent: AppIntent {
     }
 }
 
-// MARK: - System Prompt Steering Intent
-@available(iOS 16.0, *)
-struct SystemPromptSteeringIntent: AppIntent {
-    static var title: LocalizedStringResource = "System Prompt Steering"
-    static var description: LocalizedStringResource = "Modify app behavior via system prompt"
-    
-    @Parameter(title: "Prompt", description: "The system prompt to apply")
-    var promptText: String
-    
-    @Parameter(title: "Behavior Type", description: "Type of behavior to modify", default: "general")
-    var behaviorType: String
-    
-    init() {}
-    
-    init(promptText: String, behaviorType: String = "general") {
-        self.promptText = promptText
-        self.behaviorType = behaviorType
-    }
-    
-    func perform() async throws -> some IntentResult {
-        let logger = Logger(subsystem: "ControlLLM", category: "SystemPromptSteeringIntent")
-        logger.info("Executing SystemPromptSteering intent for behavior: '\(behaviorType)'")
-        
-        do {
-            // Security: Validate system prompt input
-            let sanitizedPrompt = try InputValidator.validateAndSanitizeInput(promptText)
-            
-            // Update the system prompt through the Shortcuts service
-            try await ShortcutsService.shared.updateSystemPrompt(sanitizedPrompt, behaviorType: behaviorType)
-            
-            logger.info("SystemPromptSteering intent completed successfully")
-            return .result(value: "System prompt updated successfully")
-            
-        } catch let error as ValidationError {
-            logger.error("SystemPromptSteering intent failed validation: \(error.localizedDescription)")
-            return .result(value: "❌ Input validation failed: \(error.localizedDescription)")
-        } catch {
-            logger.error("SystemPromptSteering intent failed: \(error.localizedDescription)")
-            throw error
-        }
-    }
-}
-
 // MARK: - App Shortcuts Provider
 @available(iOS 16.0, *)
 struct ControlLLMAppShortcuts: AppShortcutsProvider {
@@ -211,17 +168,6 @@ struct ControlLLMAppShortcuts: AppShortcutsProvider {
             shortTitle: "Chain Messages",
             systemImageName: "link"
         )
-        
-        AppShortcut(
-            intent: SystemPromptSteeringIntent(),
-            phrases: [
-                "Update system prompt in \(.applicationName)",
-                "Modify behavior in \(.applicationName)",
-                "Steer \(.applicationName)"
-            ],
-            shortTitle: "System Prompt",
-            systemImageName: "gear"
-        )
     }
 }
 
@@ -239,13 +185,6 @@ extension ControlLLMAppShortcuts {
     /// Donate a ChainMessages intent when user chains messages
     static func donateChainMessages(messages: [String], delays: [Double]? = nil) {
         let intent = ChainMessagesIntent(messages: messages, delays: delays ?? [1.0])
-        // App Intents automatically handle donation when intents are used
-        // No manual donation needed
-    }
-    
-    /// Donate a SystemPromptSteering intent when user modifies system behavior
-    static func donateSystemPromptSteering(prompt: String, behaviorType: String) {
-        let intent = SystemPromptSteeringIntent(promptText: prompt, behaviorType: behaviorType)
         // App Intents automatically handle donation when intents are used
         // No manual donation needed
     }

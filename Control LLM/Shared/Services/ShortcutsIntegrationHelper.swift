@@ -29,12 +29,6 @@ class ShortcutsIntegrationHelper: NSObject {
         ControlLLMAppShortcuts.donateChainMessages(messages: messages, delays: delays)
     }
     
-    /// Donate intent when user modifies system behavior in the app
-    func donateSystemBehaviorModified(prompt: String, behaviorType: String) {
-        logger.info("Donating system behavior modified intent: '\(prompt)' for type: '\(behaviorType)'")
-        
-        ControlLLMAppShortcuts.donateSystemPromptSteering(prompt: prompt, behaviorType: behaviorType)
-    }
     
     // MARK: - Integration with Existing Services
     
@@ -92,8 +86,6 @@ class ShortcutsIntegrationHelper: NSObject {
             return "📱 \(response)"
         case .chain:
             return "⛓️ \(response)"
-        case .systemPrompt:
-            return "⚙️ \(response)"
         // Voice response type removed
         case .llm:
             return "🤖 \(response)"
@@ -103,7 +95,6 @@ class ShortcutsIntegrationHelper: NSObject {
     enum ResponseType {
         case message
         case chain
-        case systemPrompt
         // Voice case removed
         case llm
     }

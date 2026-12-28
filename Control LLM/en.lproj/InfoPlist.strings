@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "Control listens when you tap the mic or talk to the avatar. Your voice is turned into text on this device and never leaves it.";
+"NSSpeechRecognitionUsageDescription" = "Control turns what you say into text on this device, without sending your voice anywhere.";

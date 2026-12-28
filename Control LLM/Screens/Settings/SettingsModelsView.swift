@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 struct SettingsModelsView: View {
@@ -15,7 +16,7 @@ struct SettingsModelsView: View {
                 // Header with grabber
                 VStack(spacing: 0) {
                     RoundedRectangle(cornerRadius: 3)
-                        .fill(ColorManager.shared.greenColor)
+                        .fill(ColorManager.shared.whiteTextColor)
                         .frame(width: 50, height: 6)
                         .padding(.top, 8)
                         .padding(.bottom, 12)
@@ -24,13 +25,11 @@ struct SettingsModelsView: View {
 
                     HStack {
                         HStack(spacing: 8) {
-                            Image(systemName: "terminal")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(ColorManager.shared.purpleColor)
+                            DotIconView(points: DotIcons.terminal, color: ColorManager.shared.greyTextColor, size: 18)
                             
                             Text(NSLocalizedString("MODELS", comment: ""))
                                 .font(.custom("IBMPlexMono", size: 12))
-                                .foregroundColor(ColorManager.shared.purpleColor)
+                                .foregroundColor(ColorManager.shared.greyTextColor)
                         }
                         .padding(.leading, 20)
                         
@@ -39,9 +38,7 @@ struct SettingsModelsView: View {
                         Button(action: {
                             dismiss()
                         }) {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(ColorManager.shared.orangeColor)
+                            DotIconView(points: DotIcons.xmark, color: ColorManager.shared.whiteTextColor, size: 18)
                                 .frame(width: 20, height: 20)
                                 .contentShape(Rectangle())
                                 .frame(width: 44, height: 44)
@@ -65,7 +62,7 @@ struct SettingsModelsView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(NSLocalizedString("INSTALLED", comment: ""))
                                 .font(.custom("IBMPlexMono", size: 12))
-                                .foregroundColor(colorManager.orangeColor)
+                                .foregroundColor(colorManager.greyTextColor)
                                 .padding(.horizontal, 24)
                             
                             VStack(spacing: 0) {
@@ -100,7 +97,7 @@ struct SettingsModelsView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(NSLocalizedString("AVAILABLE DOWNLOADS", comment: ""))
                                 .font(.custom("IBMPlexMono", size: 12))
-                                .foregroundColor(colorManager.orangeColor)
+                                .foregroundColor(colorManager.greyTextColor)
                                 .padding(.horizontal, 24)
                             
                             VStack(spacing: 0) {
@@ -136,12 +133,14 @@ struct SettingsModelsView: View {
                         }
                         
                         Spacer().frame(height: 30)
+
+                        SpokenVoiceSection()
+
+                        Spacer().frame(height: 30)
                         
                         Button(action: { showingUnusedModelsSheet = true }) {
                             HStack(spacing: 8) {
-                                Image(systemName: "checklist")
-                                    .font(.system(size: 16))
-                                    .foregroundColor(colorManager.redColor)
+                                DotIconView(points: DotIcons.list, color: colorManager.redColor, size: 18)
                                 Text(NSLocalizedString("Manage Unused Models", comment: ""))
                                     .font(.custom("IBMPlexMono", size: 16))
                                     .foregroundColor(colorManager.redColor)
@@ -154,6 +153,7 @@ struct SettingsModelsView: View {
             }
             .background(Color(hex: "#1D1D1D"))
         }
+        .navigationViewStyle(.stack)
         .sheet(isPresented: $showingUnusedModelsSheet) {
             UnusedModelsSheet(
                 availableModels: modelManager.availableModels,
@@ -200,13 +200,13 @@ struct AvailableDownloadModelView: View {
         return model.description
     }
     
-    private var buttonSymbol: String {
+    private var buttonIcon: [CGPoint] {
         if isDownloading {
-            return "square.inset.filled"
+            return DotIcons.downloading
         } else if isQueued {
-            return "timer.square"
+            return DotIcons.queued
         } else {
-            return "arrow.down.square"
+            return DotIcons.download
         }
     }
     
@@ -214,7 +214,7 @@ struct AvailableDownloadModelView: View {
         if isDownloading {
             return colorManager.redColor
         } else if isQueued {
-            return colorManager.orangeColor
+            return colorManager.greyTextColor
         } else {
             return Color(hex: "#BBBBBB")
         }
@@ -258,7 +258,7 @@ struct AvailableDownloadModelView: View {
                         if isQueued {
                             Text(NSLocalizedString("Queued", comment: ""))
                                 .font(.custom("IBMPlexMono", size: 10))
-                                .foregroundColor(ColorManager.shared.orangeColor)
+                                .foregroundColor(ColorManager.shared.greyTextColor)
                         }
                     }
                 }
@@ -267,9 +267,7 @@ struct AvailableDownloadModelView: View {
                 
                 // Download button
                 Button(action: onDownload) {
-                    Image(systemName: buttonSymbol)
-                        .font(.system(size: 20))
-                        .foregroundColor(buttonColor)
+                    DotIconView(points: buttonIcon, color: buttonColor, size: 18)
                 }
                 .buttonStyle(PlainButtonStyle())
             }
@@ -288,7 +286,7 @@ struct AvailableDownloadModelView: View {
                                 .frame(height: 2)
                             
                             Rectangle()
-                                .fill(ColorManager.shared.orangeColor)
+                                .fill(ColorManager.shared.whiteTextColor)
                                 .frame(width: (geometry.size.width - 8) * CGFloat(downloadProgress), height: 2)
                         }
                         .frame(height: 2)
@@ -341,10 +339,14 @@ struct InstalledLLMModelView: View {
                         
                         // "In Use" indicator for active model
                         if isActive {
+                            // A small box, like the question's band in the chat.
                             Text(NSLocalizedString("In Use", comment: ""))
-                                .font(.custom("IBMPlexMono", size: 10))
-                                .foregroundColor(ColorManager.shared.greenColor)
-                                .multilineTextAlignment(.leading)
+                                .font(.custom("IBMPlexMono", size: 12))
+                                .foregroundColor(ColorManager.shared.whiteTextColor)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(DitherBand(color: ColorManager.shared.questionBandColor))
+                                .padding(.top, 2)
                         }
 
                         // Voice capabilities text removed
@@ -367,9 +369,7 @@ struct InstalledLLMModelView: View {
                     Spacer()
                     
                     // Active checkmark or empty circle
-                    Image(systemName: isActive ? "checkmark.square.fill" : "square")
-                        .font(.system(size: 20))
-                        .foregroundColor(ColorManager.shared.greyTextColor)
+                    DotIconView(points: (isActive ? DotIcons.checkboxChecked : DotIcons.checkbox), color: ColorManager.shared.greyTextColor, size: 18)
                 }
                 .padding(.horizontal, 4)
                 .padding(.vertical, 16)
@@ -491,31 +491,17 @@ struct UnusedModelsSheet: View {
                 VStack(spacing: 0) {
                     // Enhanced grab bar with larger invisible touch area
                     RoundedRectangle(cornerRadius: 3)
-                        .fill(ColorManager.shared.greenColor)
+                        .fill(ColorManager.shared.whiteTextColor)
                         .frame(width: 50, height: 6)
                         .padding(.top, 8)
                         .padding(.bottom, 12)
                         .contentShape(Rectangle())
                         .frame(width: UIDevice.current.userInterfaceIdiom == .pad ? 120 : 80, height: UIDevice.current.userInterfaceIdiom == .pad ? 50 : 40)
-                        .gesture(
-                            DragGesture()
-                                .onChanged { value in
-                                    // Visual feedback during drag
-                                }
-                                .onEnded { value in
-                                    // More sensitive dismissal - reduce threshold
-                                    if value.translation.height > 20 {
-                                        dismiss()
-                                    }
-                                }
-                        )
                     
                     // Header
                     HStack {
                         HStack(spacing: 8) {
-                            Image(systemName: "checklist")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(ColorManager.shared.redColor)
+                            DotIconView(points: DotIcons.list, color: ColorManager.shared.redColor, size: 18)
                             
                             Text(NSLocalizedString("UNUSED MODELS", comment: ""))
                                 .font(.custom("IBMPlexMono", size: 12))
@@ -528,9 +514,7 @@ struct UnusedModelsSheet: View {
                         Button(action: {
                             dismiss()
                         }) {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(ColorManager.shared.orangeColor)
+                            DotIconView(points: DotIcons.xmark, color: ColorManager.shared.whiteTextColor, size: 18)
                                 .frame(width: 20, height: 20)
                                 .contentShape(Rectangle())
                                 .frame(width: 44, height: 44)
@@ -569,19 +553,21 @@ struct UnusedLLMModelRowView: View {
                         
                         // "In Use" indicator for active model
                         if isActive {
+                            // A small box, like the question's band in the chat.
                             Text(NSLocalizedString("In Use", comment: ""))
-                                .font(.custom("IBMPlexMono", size: 10))
-                                .foregroundColor(ColorManager.shared.greenColor)
-                                .multilineTextAlignment(.leading)
+                                .font(.custom("IBMPlexMono", size: 12))
+                                .foregroundColor(ColorManager.shared.whiteTextColor)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(DitherBand(color: ColorManager.shared.questionBandColor))
+                                .padding(.top, 2)
                         }
                     }
                     
                     Spacer()
                     
                     // Selection indicator
-                    Image(systemName: isSelected ? "checkmark.square.fill" : "square")
-                        .font(.system(size: 20))
-                        .foregroundColor(ColorManager.shared.whiteTextColor)
+                    DotIconView(points: (isSelected ? DotIcons.checkboxChecked : DotIcons.checkbox), color: ColorManager.shared.whiteTextColor, size: 18)
                 }
                 .padding(.horizontal, 4)
                 .padding(.vertical, 12)
@@ -599,4 +585,54 @@ struct UnusedLLMModelRowView: View {
     }
 }
 
- 
+/// The voice answers are read aloud in. Apple's natural-sounding voices
+/// (Enhanced, Premium) can only be downloaded in iPhone Settings, not by an
+/// app, so this shows the one in use and where to get a better one; it's
+/// used automatically once installed.
+private struct SpokenVoiceSection: View {
+    @EnvironmentObject var colorManager: ColorManager
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var voice = SpeechSpeaker.bestVoice()
+
+    private var qualityLabel: String {
+        switch voice?.quality {
+        case .premium: return NSLocalizedString("Premium", comment: "")
+        case .enhanced: return NSLocalizedString("Enhanced", comment: "")
+        default: return NSLocalizedString("Default", comment: "")
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(NSLocalizedString("VOICE", comment: ""))
+                .font(.custom("IBMPlexMono", size: 12))
+                .foregroundColor(colorManager.greyTextColor)
+                .padding(.horizontal, 24)
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(voice?.name ?? "—")
+                        .font(.custom("IBMPlexMono", size: 16))
+                        .foregroundColor(colorManager.whiteTextColor)
+                    Spacer()
+                    Text(qualityLabel)
+                        .font(.custom("IBMPlexMono", size: 12))
+                        .foregroundColor(colorManager.greyTextColor)
+                }
+                Text(voice.map { $0.quality == .default } ?? true
+                     ? NSLocalizedString("For a more natural voice when the app talks back, download an Enhanced or Premium voice in Settings > Accessibility > Spoken Content > Voices. The app uses it automatically.", comment: "")
+                     : NSLocalizedString("Your best installed voice is used automatically. More voices are in Settings > Accessibility > Spoken Content > Voices.", comment: ""))
+                    .font(.custom("IBMPlexMono", size: 12))
+                    .foregroundColor(colorManager.greyTextColor)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 4)
+            .padding(.vertical, 12)
+            .padding(.horizontal, 20)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // Back from Settings with a new voice installed.
+            if phase == .active { voice = SpeechSpeaker.bestVoice() }
+        }
+    }
+}

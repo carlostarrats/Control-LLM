@@ -33,7 +33,7 @@ private func makeDownloadService() -> ModelDownloadService {
 @MainActor
 @Suite(.serialized)
 struct ModelDownloadServiceTests {
-    private let model = "Qwen3-1.7B-Q4_K_M"
+    private let model = ModelCatalog.models[0].key
 
     @Test func cancelledDownloadsAreRecognised() {
         #expect(ModelDownloadService.isCancellation(URLError(.cancelled)))

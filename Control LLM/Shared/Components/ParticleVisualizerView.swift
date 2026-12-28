@@ -1,157 +1,114 @@
+//
+//  ParticleVisualizerView.swift
+//  Control LLM
+//
+//  WOPR: 700 particles drifting inside a sphere, filling a circle (spread
+//  evenly from the start, nothing pushing them off the center). The dots and
+//  motion are the original's (same count, speeds, bounce, 30 steps a second,
+//  4pt grey dots at 80% with a 3pt glow). Only the
+//  drawing changed: one Canvas stamping a pre-drawn dot, instead of 700 SwiftUI
+//  views each with its own shadow re-laid-out 30 times a second.
+//
+
 import SwiftUI
-import Combine
 
 struct ParticleVisualizerView: View {
-    // Simple, guaranteed-to-work particle system
-    private let particleCount = 700
-    private let particleSize: CGFloat = 4.0
-    private let sphereRadius: CGFloat = 150.0
-    private let motionPeriod: TimeInterval = 8.0
-    
-    @State private var particles: [Particle] = []
-    @State private var timer: Timer?
-    @State private var isInitialized = false
-    @State private var animationPhase: Double = 0.0
-    @State private var physicsRampUp: Double = 0.0 // New: gradual physics ramp-up
-    
-    // Static particle positions for consistent behavior
-    private static var cachedParticles: [Particle] = []
-    private static var hasCachedParticles = false
-    
-    private func initializeParticles() {
-        // Use cached particles if available, otherwise create new ones
-        if Self.hasCachedParticles {
-            particles = Self.cachedParticles
-        } else {
-            particles = (0..<particleCount).map { index in
-                // Use simple circular distribution for clean ring shape
-                let angle = Double(index) * 2.0 * .pi / Double(particleCount)
-                
-                // Start particles much closer to their natural ring position
-                let radiusVariation = Double.random(in: 0.95...1.05) // Reduced from 0.8...1.2 for tighter initial formation
-                let currentRadius = sphereRadius * radiusVariation
-                
-                // Basic circular coordinates with minimal randomness for initial formation
-                let baseX = currentRadius * cos(angle)
-                let baseY = currentRadius * sin(angle)
-                
-                // Much smaller random offset to prevent perfect circle but keep particles close to natural position
-                let randomOffset = 8.0 // Reduced from 20.0 for tighter initial formation
-                let finalX = baseX + Double.random(in: -randomOffset...randomOffset)
-                let finalY = baseY + Double.random(in: -randomOffset...randomOffset)
-                let finalZ = Double.random(in: -5...5) // Reduced from -10...10 for less depth variation initially
-                
-                // Start with much slower velocities to prevent dramatic movement
-                let speed = Double.random(in: 0.2...0.4) // Reduced from 0.4...0.8 for gentler initial motion
-                let velocityAngle = Double.random(in: 0...(2 * .pi))
-                
-                return Particle(
-                    id: index,
-                    x: finalX,
-                    y: finalY,
-                    z: finalZ,
-                    vx: speed * cos(velocityAngle),
-                    vy: speed * sin(velocityAngle),
-                    vz: Double.random(in: -0.08...0.08) // Reduced from -0.15...0.15 for gentler Z movement
-                )
-            }
-            
-            // Cache the particles for future use
-            Self.cachedParticles = particles
-            Self.hasCachedParticles = true
-        }
-    }
-    
+    @State private var sim = ParticleSim()
+
     var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                // Show particles immediately - no more delay
-                ForEach(particles.indices, id: \.self) { index in
-                    ParticleView(particle: $particles[index], centerX: geometry.size.width / 2, centerY: geometry.size.height / 2)
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+            Canvas { ctx, size in
+                sim.advance(to: context.date)
+                guard let dot = ctx.resolveSymbol(id: 0) else { return }
+                let cx = size.width / 2, cy = size.height / 2
+                for p in sim.particles {
+                    ctx.draw(dot, at: CGPoint(x: cx + p.x, y: cy + p.y))
                 }
+            } symbols: {
+                Circle()
+                    .fill(Color(red: 0.533, green: 0.533, blue: 0.533))
+                    .frame(width: 4, height: 4)
+                    .opacity(0.8)
+                    .shadow(color: Color(red: 0.533, green: 0.533, blue: 0.533).opacity(0.6), radius: 3, x: 0, y: 0)
+                    .frame(width: 20, height: 20)
+                    .tag(0)
             }
         }
         .offset(x: -5, y: 0) // Move WOPR animation 5 points to the left
-        .onAppear {
-            // Initialize particles and start animation immediately
-            initializeParticles()
-            startAnimation()
-            
-            // Smooth fade-in animation for particles
-            withAnimation(.easeIn(duration: 0.3)) {
-                animationPhase = 1.0
-            }
-            
-            // Gradually ramp up physics over 1 second to eliminate snap
-            withAnimation(.easeInOut(duration: 1.0)) {
-                physicsRampUp = 1.0
-            }
-        }
-        .onDisappear {
-            stopAnimation()
-            // Reset physics ramp for next appearance
-            physicsRampUp = 0.0
-        }
-    }
-    
-    private func startAnimation() {
-        // Ensure we don't create multiple timers
-        stopAnimation()
-        
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0/30.0, repeats: true) { _ in
-            updateParticles()
-        }
-    }
-    
-    private func stopAnimation() {
-        timer?.invalidate()
-        timer = nil
-    }
-    
-    private func updateParticles() {
-        for i in particles.indices {
-            // Update position
-            particles[i].x += particles[i].vx
-            particles[i].y += particles[i].vy
-            particles[i].z += particles[i].vz
-            
-            // Bounce off sphere boundary - gradually increase force
-            let distance = sqrt(particles[i].x * particles[i].x + particles[i].y * particles[i].y + particles[i].z * particles[i].z)
-            if distance > sphereRadius {
-                let scale = sphereRadius / distance
-                particles[i].x *= scale
-                particles[i].y *= scale
-                particles[i].z *= scale
-                
-                // Reverse velocity component that's pointing outward - apply ramp-up
-                let nx = particles[i].x / distance
-                let ny = particles[i].y / distance
-                let nz = particles[i].z / distance
-                
-                let dot = particles[i].vx * nx + particles[i].vy * ny + particles[i].vz * nz
-                let bounceForce = 2.0 * physicsRampUp // Gradually increase bounce force
-                particles[i].vx -= bounceForce * dot * nx
-                particles[i].vy -= bounceForce * dot * ny
-                particles[i].vz -= bounceForce * dot * nz
-            }
-            
-            // Keep particles away from center - gradually increase force
-            let centerDistance = sqrt(particles[i].x * particles[i].x + particles[i].y * particles[i].y)
-            if centerDistance < 80 {
-                let pushForce = 0.1 * physicsRampUp // Gradually increase push force
-                let pushX = particles[i].x / centerDistance * pushForce
-                let pushY = particles[i].y / centerDistance * pushForce
-                particles[i].vx += pushX
-                particles[i].vy += pushY
-            }
-        }
-        
-        // Update cached particles for consistency
-        Self.cachedParticles = particles
+        .allowsHitTesting(false)
     }
 }
 
-// Simple particle data structure
+/// The original particle physics, stepped at a fixed 30 times a second.
+final class ParticleSim {
+    static let particleCount = 700
+    static let sphereRadius = 150.0
+
+    private(set) var particles: [Particle]
+    private var last: Date?
+    private var pending = 0.0
+
+    // Shared so the ring keeps its state when the screen is reopened.
+    private static var cached: [Particle]?
+
+    init() {
+        particles = Self.cached ?? Self.makeParticles()
+    }
+
+    private static func makeParticles() -> [Particle] {
+        (0..<particleCount).map { index in
+            // Even over the disc: radius from the square root of a random number.
+            let angle = Double.random(in: 0...(2 * .pi))
+            let radius = sphereRadius * 0.97 * sqrt(Double.random(in: 0...1))
+            let speed = Double.random(in: 0.2...0.4)
+            let velocityAngle = Double.random(in: 0...(2 * .pi))
+            return Particle(
+                id: index,
+                x: radius * cos(angle),
+                y: radius * sin(angle),
+                z: Double.random(in: -5...5),
+                vx: speed * cos(velocityAngle),
+                vy: speed * sin(velocityAngle),
+                vz: Double.random(in: -0.08...0.08))
+        }
+    }
+
+    func advance(to date: Date) {
+        let dt = last.map { date.timeIntervalSince($0) } ?? 0
+        last = date
+        pending = min(pending + dt, 0.2)
+        while pending >= 1.0 / 30.0 {
+            pending -= 1.0 / 30.0
+            step()
+        }
+        Self.cached = particles
+    }
+
+    private func step() {
+        let R = Self.sphereRadius
+        for i in particles.indices {
+            var p = particles[i]
+            p.x += p.vx
+            p.y += p.vy
+            p.z += p.vz
+
+            // Bounce off the sphere.
+            let distance = sqrt(p.x * p.x + p.y * p.y + p.z * p.z)
+            if distance > R {
+                let scale = R / distance
+                p.x *= scale; p.y *= scale; p.z *= scale
+                let nx = p.x / distance, ny = p.y / distance, nz = p.z / distance
+                let dot = p.vx * nx + p.vy * ny + p.vz * nz
+                p.vx -= 2.0 * dot * nx
+                p.vy -= 2.0 * dot * ny
+                p.vz -= 2.0 * dot * nz
+            }
+
+            particles[i] = p
+        }
+    }
+}
+
 struct Particle {
     let id: Int
     var x: Double
@@ -160,37 +117,4 @@ struct Particle {
     var vx: Double
     var vy: Double
     var vz: Double
-}
-
-// Simple particle view
-struct ParticleView: View {
-    @Binding var particle: Particle
-    let centerX: CGFloat
-    let centerY: CGFloat
-    
-    var body: some View {
-        Circle()
-            .fill(Color(red: 0.533, green: 0.533, blue: 0.533))
-            .frame(width: 4, height: 4)
-            .position(
-                x: centerX + particle.x,
-                y: centerY + particle.y
-            )
-            .opacity(0.8)
-            .shadow(color: Color(red: 0.533, green: 0.533, blue: 0.533).opacity(0.6), radius: 3, x: 0, y: 0)
-            .allowsHitTesting(false)
-    }
-}
-
-#Preview {
-    VStack(spacing: 20) {
-        Text(NSLocalizedString("Static Particle Visualizer", comment: ""))
-            .foregroundColor(.white)
-            .font(.title2)
-            .padding()
-        
-        ParticleVisualizerView()
-            .frame(width: 300, height: 300)
-            .clipShape(Circle())
-    }
 }

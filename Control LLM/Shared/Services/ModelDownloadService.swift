@@ -10,7 +10,22 @@ import Combine
 
 @MainActor
 class ModelDownloadService: ObservableObject {
-    static let shared = ModelDownloadService()
+    static let shared: ModelDownloadService = {
+        removeLeftoverDownloads()
+        return ModelDownloadService()
+    }()
+
+    /// A download that failed, was cancelled or was cut off by closing the app
+    /// leaves its file in tmp, where the cleanup passes don't touch it. Called at
+    /// launch, before each download starts and after one fails or is cancelled
+    /// (only one download runs at a time, so nothing live is in tmp then).
+    nonisolated static func removeLeftoverDownloads() {
+        let tmp = FileManager.default.temporaryDirectory
+        let files = (try? FileManager.default.contentsOfDirectory(at: tmp, includingPropertiesForKeys: nil)) ?? []
+        for file in files where DataCleanupManager.isModelDownload(file) {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
     
     @Published var downloadProgress: [String: Double] = [:]
     @Published var downloadingModels: Set<String> = []
@@ -28,33 +43,13 @@ class ModelDownloadService: ObservableObject {
     private var isProcessingQueue = false
     
     // MARK: - Model Configuration
-    private let modelConfigurations: [String: ModelDownloadConfig] = [
-        "gemma-3-1b-it-Q4_K_M": ModelDownloadConfig(
-            filename: "gemma-3-1b-it-Q4_K_M.gguf",
-            repository: "unsloth/gemma-3-1b-it-GGUF",
-            downloadURL: "https://huggingface.co/unsloth/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q4_K_M.gguf",
-            size: "0.8 GB"
-        ),
-        "Llama-3.2-1B-Instruct-Q4_K_M": ModelDownloadConfig(
-            filename: "Llama-3.2-1B-Instruct-Q4_K_M.gguf",
-            repository: "unsloth/Llama-3.2-1B-Instruct-GGUF",
-            downloadURL: "https://huggingface.co/unsloth/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf",
-            size: "0.8 GB"
-        ),
-        "Qwen3-1.7B-Q4_K_M": ModelDownloadConfig(
-            filename: "Qwen3-1.7B-Q4_K_M.gguf",
-            repository: "unsloth/Qwen3-1.7B-GGUF",
-            downloadURL: "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf",
-            size: "1.0 GB"
-        ),
-        "smollm2-1.7b-instruct-q4_k_m": ModelDownloadConfig(
-            filename: "smollm2-1.7b-instruct-q4_k_m.gguf",
-            repository: "HuggingFaceTB/SmolLM2-1.7B-Instruct-GGUF",
-            downloadURL: "https://huggingface.co/HuggingFaceTB/SmolLM2-1.7B-Instruct-GGUF/resolve/main/smollm2-1.7b-instruct-q4_k_m.gguf",
-            size: "1.0 GB"
-        )
-    ]
-    
+    /// Built from ModelCatalog, which holds each model's file and fingerprint.
+    private let modelConfigurations: [String: ModelDownloadConfig] = Dictionary(
+        uniqueKeysWithValues: ModelCatalog.models.map { m in
+            (m.key, ModelDownloadConfig(filename: m.filename, repository: m.repository,
+                                        downloadURL: m.downloadURL, size: m.size, sha256: m.sha256))
+        })
+
     /// Internal (not private) so tests can supply a stubbed session.
     init(session: URLSession = .shared) {
         self.session = session
@@ -63,29 +58,10 @@ class ModelDownloadService: ObservableObject {
     // MARK: - Public Methods
     
     func getAvailableDownloadModels() -> [LLMModelInfo] {
-        return modelConfigurations.compactMap { (key, config) in
-            // Only return models that aren't already installed
-            let modelInfo = LLMModelInfo(filename: key)
-            return modelInfo.isAvailable ? nil : modelInfo
-        }.sorted { model1, model2 in
-            // Custom alphabetical order: Gemma, Llama, Smol, Qwen
-            let name1 = model1.name.lowercased()
-            let name2 = model2.name.lowercased()
-            
-            // Define order priorities
-            func getOrderPriority(_ name: String) -> Int {
-                if name.contains("gemma") { return 1 }
-                if name.contains("llama") { return 2 }
-                if name.contains("smol") { return 3 }
-                if name.contains("qwen") { return 4 }
-                return 5 // Unknown models go last
-            }
-            
-            let priority1 = getOrderPriority(name1)
-            let priority2 = getOrderPriority(name2)
-            
-            return priority1 < priority2
-        }
+        // Catalog order (smallest first), minus what's already installed.
+        ModelCatalog.models
+            .map { LLMModelInfo(filename: $0.key) }
+            .filter { !$0.isAvailable }
     }
     
     func downloadModel(_ modelFilename: String) async throws {
@@ -116,6 +92,7 @@ class ModelDownloadService: ObservableObject {
     }
     
     private func startDownload(config: ModelDownloadConfig, modelFilename: String) async {
+        Self.removeLeftoverDownloads()
         let attempt = UUID()
         activeDownloads[modelFilename] = attempt
         downloadingModels.insert(modelFilename)
@@ -153,6 +130,7 @@ class ModelDownloadService: ObservableObject {
             if !Self.isCancellation(error) {
                 downloadErrors[modelFilename] = error.localizedDescription
             }
+            Self.removeLeftoverDownloads()
             
             // Process next in queue even if this one failed
             await processNextInQueue()
@@ -195,6 +173,12 @@ class ModelDownloadService: ObservableObject {
         if downloadingModels.isEmpty {
             Task {
                 await processNextInQueue()
+            }
+            // The cancelled task's partial file stays in tmp; clear it once the
+            // task has wound down, if no other download has started since.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                guard let self, self.downloadingModels.isEmpty else { return }
+                Self.removeLeftoverDownloads()
             }
         }
     }
@@ -256,7 +240,7 @@ class ModelDownloadService: ObservableObject {
                     return
                 }
                 // `location` is deleted as soon as this handler returns, so move it out synchronously.
-                let staged = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                let staged = FileManager.default.temporaryDirectory.appendingPathComponent("ModelDownload-" + UUID().uuidString)
                 do {
                     try FileManager.default.moveItem(at: location, to: staged)
                     continuation.resume(returning: (staged, response))
@@ -290,17 +274,50 @@ class ModelDownloadService: ObservableObject {
             throw ModelDownloadError.downloadFailed("Download failed with invalid response")
         }
 
+        // Check the file against Hugging Face's fingerprint before installing it.
+        if let expected = config.sha256 {
+            let actual: String
+            do {
+                actual = try await Task.detached(priority: .utility) {
+                    try ModelValidationService.sha256Hex(ofFileAt: tempFileURL)
+                }.value
+            } catch {
+                try? FileManager.default.removeItem(at: tempFileURL)
+                throw error
+            }
+            guard actual == expected else {
+                try? FileManager.default.removeItem(at: tempFileURL)
+                throw ModelDownloadError.downloadFailed("The file didn't match its published fingerprint")
+            }
+        }
+
+        // Cancelled during the fingerprint check (several seconds on a large
+        // file): still don't install it.
+        guard activeDownloads[modelFilename] == attempt else {
+            try? FileManager.default.removeItem(at: tempFileURL)
+            throw CancellationError()
+        }
+
         // Move the completed file into place (a local filesystem move, no RAM blowup)
-        try FileManager.default.moveItem(at: tempFileURL, to: destinationURL)
+        do {
+            try FileManager.default.moveItem(at: tempFileURL, to: destinationURL)
+        } catch {
+            try? FileManager.default.removeItem(at: tempFileURL)
+            throw error
+        }
     }
     
     private func monitorDownloadProgress(task: URLSessionTask, modelFilename: String) async {
-        while !task.progress.isFinished && !task.progress.isCancelled {
-            await MainActor.run {
-                downloadProgress[modelFilename] = task.progress.fractionCompleted
+        // `progress.isFinished` never turns true for a download task with a
+        // completion handler, so watch the task's state instead, and stop as
+        // soon as the download is cancelled or replaced.
+        let attempt = activeDownloads[modelFilename]
+        while task.state == .running, attempt != nil, activeDownloads[modelFilename] == attempt {
+            let fraction = task.progress.fractionCompleted
+            if downloadProgress[modelFilename] != fraction {
+                downloadProgress[modelFilename] = fraction
             }
-            
-            try? await Task.sleep(nanoseconds: 100_000_000) // 0.1 seconds
+            try? await Task.sleep(nanoseconds: 250_000_000) // 4 updates a second is plenty for a progress bar
         }
         
         // Clean up task reference, unless a newer attempt has replaced it
@@ -318,6 +335,8 @@ struct ModelDownloadConfig {
     let repository: String
     let downloadURL: String
     let size: String
+    /// Hugging Face's published SHA-256 for the file; nil skips the check.
+    var sha256: String? = nil
 }
 
 enum ModelDownloadError: LocalizedError {

@@ -8,9 +8,9 @@ protocol InferenceEngine: AnyObject, Sendable {
     /// Frees the loaded model, if any.
     func unload() async
     /// Streams the answer to `userText` (rendered through the model's chat
-    /// template) in order. Cancelling the consuming task (or dropping the stream)
-    /// cancels this generation only.
-    func generate(_ userText: String, maxTokens: Int) -> AsyncThrowingStream<String, Error>
+    /// template, after `document`'s text if there is one) in order. Cancelling
+    /// the consuming task (or dropping the stream) cancels this generation only.
+    func generate(_ userText: String, document: AttachedFile?, maxTokens: Int) -> AsyncThrowingStream<String, Error>
     /// Cancels the running generation and any that are queued.
     func cancelAllGenerations()
 }
@@ -165,7 +165,7 @@ final class LLMService: InferenceEngine, @unchecked Sendable {
             return
         }
         let url = try Self.findModelFile(for: filename)
-        _ = try await ModelValidationService.shared.performComprehensiveValidation(at: url)
+        guard ModelValidationService.isGGUF(at: url) else { throw LLMServiceError.modelLoadFailed }
         try await onEngineThrowing { try self.loadOnEngine(path: url.path, filename: filename) }
     }
 
@@ -218,14 +218,14 @@ final class LLMService: InferenceEngine, @unchecked Sendable {
 
     // MARK: - Generation
 
-    func generate(_ userText: String, maxTokens: Int) -> AsyncThrowingStream<String, Error> {
+    func generate(_ userText: String, document: AttachedFile?, maxTokens: Int) -> AsyncThrowingStream<String, Error> {
         let id = cancelLock.withLock { registry.register() }
         return AsyncThrowingStream { continuation in
             continuation.onTermination = { [weak self] termination in
                 if case .cancelled = termination { self?.cancelGeneration(id) }
             }
             engineQueue.async {
-                self.runGeneration(id: id, userText: userText, maxTokens: maxTokens, continuation: continuation)
+                self.runGeneration(id: id, userText: userText, document: document, maxTokens: maxTokens, continuation: continuation)
             }
         }
     }
@@ -259,7 +259,7 @@ final class LLMService: InferenceEngine, @unchecked Sendable {
         cancelLock.withLock { registry.finish(id) }
     }
 
-    private func runGeneration(id: UInt64, userText: String, maxTokens: Int,
+    private func runGeneration(id: UInt64, userText: String, document: AttachedFile?, maxTokens: Int,
                                continuation: AsyncThrowingStream<String, Error>.Continuation) {
         dispatchPrecondition(condition: .onQueue(engineQueue))
 
@@ -271,14 +271,29 @@ final class LLMService: InferenceEngine, @unchecked Sendable {
 
         var failure: Error?
         var filter = ModelOutputFilter()
+        var sentFirstPiece = false
         do {
             guard let context = llamaContext, let filename = loadedFilename else {
                 throw LLMServiceError.modelNotLoaded
             }
-            let prompt = try renderPrompt(userText, filename: filename)
-            let promptTokens = Int(prompt.withCString { llm_bridge_count_tokens(context, $0) })
+            let contextSize = Int(llm_bridge_get_context_size(context))
+            var documentText = document.map { InputValidator.sanitizeInput($0.text) }
+            filter = ModelOutputFilter(startsInReasoning: Self.mayReasonWithoutOpeningTag(forModel: filename))
+            var prompt = try renderPrompt(userText, document: document.map { ($0.name, documentText ?? "") }, filename: filename)
+            var promptTokens = Int(prompt.withCString { llm_bridge_count_tokens(context, $0) })
+            // A file that doesn't leave room for an answer is cut, in
+            // proportion, until it does (a few passes: tokens per character vary).
+            let room = contextSize - Self.answerRoomWithDocument
+            var passes = 0
+            while let text = documentText, let document, promptTokens > room, passes < 4, !text.isEmpty {
+                let keep = max(0, Int(Double(text.count) * Double(room) / Double(promptTokens) * 0.9))
+                documentText = String(text.prefix(keep))
+                prompt = try renderPrompt(userText, document: (document.name, documentText ?? ""), filename: filename)
+                promptTokens = Int(prompt.withCString { llm_bridge_count_tokens(context, $0) })
+                passes += 1
+            }
             let budget = try GenerationBudget.maxNewTokens(
-                contextSize: Int(llm_bridge_get_context_size(context)),
+                contextSize: contextSize,
                 promptTokens: promptTokens,
                 requested: maxTokens)
             SecureLogger.log("LLMService: prompt \(promptTokens) tokens, budget \(budget) of \(maxTokens) requested")
@@ -298,7 +313,14 @@ final class LLMService: InferenceEngine, @unchecked Sendable {
                         }
                         let bytes = Array(UnsafeBufferPointer(start: UnsafeRawPointer(piece).assumingMemoryBound(to: UInt8.self), count: length))
                         let text = filter.feed(bytes)
-                        if !text.isEmpty { continuation.yield(text) }
+                        if !text.isEmpty {
+                            continuation.yield(text)
+                        } else if !sentFirstPiece {
+                            // Held back (hidden reasoning): an empty piece still
+                            // marks when the model started, for the latency figure.
+                            continuation.yield("")
+                        }
+                        sentFirstPiece = true
                     }, Int32(budget))
                 }
             }
@@ -307,10 +329,13 @@ final class LLMService: InferenceEngine, @unchecked Sendable {
             failure = error
         }
 
-        let tail = filter.finish()
-        if !tail.isEmpty { continuation.yield(tail) }
+        // Stopped: hidden reasoning is dropped. Cut off by the length limit:
+        // it's released, since for LFM3 and Granite it may be the whole answer.
+        let cancelled = finishGeneration(id)
+        let tail = filter.finish(discardHidden: cancelled)
+        if !tail.isEmpty && !cancelled { continuation.yield(tail) }
 
-        if finishGeneration(id) {
+        if cancelled {
             continuation.finish(throwing: CancellationError())
         } else if let failure {
             continuation.finish(throwing: failure)
@@ -321,18 +346,31 @@ final class LLMService: InferenceEngine, @unchecked Sendable {
 
     // MARK: - Prompt building (engine queue)
 
-    private func renderPrompt(_ userText: String, filename: String) throws -> String {
+    /// Tokens kept free for the answer when a file is attached.
+    static let answerRoomWithDocument = 768
+
+    /// Only the typed question goes through the injection check: a document's
+    /// ordinary prose ("new instructions for staff…") would trip it.
+    private func renderPrompt(_ userText: String, document: (name: String, text: String)?, filename: String) throws -> String {
         let processed: String
         do {
             processed = try InputValidator.validateAndSanitizeInput(userText)
         } catch let error as ValidationError {
             throw LLMServiceError.invalidInput(error.localizedDescription)
         }
-        return try buildChatPrompt(userText: processed, filename: filename)
+        guard let document else { return try buildChatPrompt(userText: processed, filename: filename) }
+        return try buildChatPrompt(userText: Self.documentMessage(name: document.name, text: document.text, question: processed),
+                                   filename: filename)
+    }
+
+    /// The user message when a file is attached: the file, then the question.
+    static func documentMessage(name: String, text: String, question: String) -> String {
+        "File: \(name)\n---\n\(text)\n---\n\n\(question)"
     }
 
     private func buildChatPrompt(userText: String, filename: String) throws -> String {
-        let isQwen3 = filename.lowercased().contains("qwen3")
+        let name = filename.lowercased()
+        let isQwen3 = name.contains("qwen3")
         // Qwen3 thinking is off by default; "enable_thinking=False" in the text is stripped.
         let userText = isQwen3
             ? userText.replacingOccurrences(of: "enable_thinking=False", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -342,10 +380,31 @@ final class LLMService: InferenceEngine, @unchecked Sendable {
         if isQwen3 {
             systemPrompt += "\n\nIMPORTANT: Use enable_thinking=False. Do not use <think> tags or internal reasoning. Respond directly and concisely."
         }
+        if name.contains("smollm3") {
+            systemPrompt += "\n/no_think"
+        }
 
         let prompt = try applyChatTemplate(userText: userText, systemPrompt: systemPrompt)
-        // What Qwen3's own template emits for enable_thinking=False: an empty think block.
-        return isQwen3 ? prompt + "<think>\n\n</think>\n\n" : prompt
+        return prompt + Self.thinkingOffSuffix(forModel: name)
+    }
+
+    /// What each reasoning model's own template appends after the assistant
+    /// tag when thinking is turned off: an empty think block, so the model
+    /// answers straight away instead of reasoning for hundreds of tokens.
+    /// Copied from the templates in each model's GGUF.
+    /// LFM3 and Granite 4 often reason despite the empty think block, then
+    /// close with "</think>" and answer. Tested Dec 2026; Qwen3.5 and SmolLM3
+    /// don't.
+    static func mayReasonWithoutOpeningTag(forModel name: String) -> Bool {
+        thinkingOffSuffix(forModel: name) == "<think></think>"
+    }
+
+    static func thinkingOffSuffix(forModel name: String) -> String {
+        let name = name.lowercased()
+        if name.contains("qwen3") { return "<think>\n\n</think>\n\n" }   // Qwen3, Qwen3.5
+        if name.contains("smollm3") { return "<think>\n\n</think>\n" }
+        if name.contains("lfm3") || name.contains("granite-4") { return "<think></think>" }
+        return ""
     }
 
     private func applyChatTemplate(userText: String, systemPrompt: String) throws -> String {
@@ -369,7 +428,7 @@ final class LLMService: InferenceEngine, @unchecked Sendable {
             contentPtrs.forEach { free(UnsafeMutablePointer(mutating: $0)) }
         }
 
-        let bufferLength = 32768
+        let bufferLength = 131_072   // a 4,096-token prompt in any script fits
         var buffer = [CChar](repeating: 0, count: bufferLength)
         let written = rolePtrs.withUnsafeBufferPointer { roleBuf in
             contentPtrs.withUnsafeBufferPointer { contentBuf in
