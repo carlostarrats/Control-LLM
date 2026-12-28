@@ -23,3 +23,6 @@ DerivedDataClean/
 
 # Cloudflare wrangler local cache
 report-form/.wrangler/
+
+# llama.cpp debug symbols (too large for GitHub; kept locally)
+Vendor/llama/xcframework/llama.xcframework/*/dSYMs/
