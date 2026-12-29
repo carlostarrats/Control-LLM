@@ -6,7 +6,7 @@ A private AI chat app for iPhone and iPad. The models run on your device: no acc
 
 - **Seven small models, run on the device's GPU.** Download the ones you want: LFM2.5 1.2B and 2.6B, LFM3 1.7B, Qwen3.5 2B, SmolLM3 3B, Granite 4.2 3B and Gemma 4 E2B. After a model is downloaded, the app works offline.
 - **Talk or type.** Tap the wave next to the text box to dictate. On the avatar screen, have a spoken conversation: it listens, answers out loud, then listens again. Speech recognition and voices are Apple's and run on the device.
-- **Attach a file or photo.** PDFs, text, Markdown, CSV, JSON, RTF and photos. Text in photos and scanned PDFs is read on the device.
+- **Attach a file or photo.** PDFs, text, Markdown, CSV, JSON, RTF and photos. Ask follow-up questions while it stays attached. For long files, each question gets the parts that match it, or the pages you name ("what does page 12 say?"). Text in photos and scanned PDFs is read on the device.
 - **One question per page.** Flip between questions; chats are cleared when you close the app.
 - **Make it yours.** Colors, avatars and 12 app icons.
 - **Report an answer.** The flag next to an answer opens a short web form, so you can tell us when a model gets something wrong or harmful. Nothing is sent unless you press Send.
@@ -23,6 +23,10 @@ See the [privacy policy](privacy-policy.md). In short: the app goes online only 
 - [llama.cpp](https://github.com/ggml-org/llama.cpp) (b13759) built as a static library and called through a small C bridge, with Metal for the GPU.
 - Models are GGUF files from Hugging Face, checked against a SHA-256 hash after download.
 - The report form is a Cloudflare Worker in [`report-form/`](report-form/).
+
+## Documentation
+
+[docs/STATUS.md](docs/STATUS.md) describes where the app and its release stand. [AGENTS.md](AGENTS.md) has the commands and gotchas for working on the code.
 
 ## Issues & Questions
 
