@@ -30,7 +30,6 @@
 // Voice availability question removed
 // Voice settings explanation removed
 "PrivacyNotice" = "Esta app almacena todos los datos solo en tu dispositivo: no se guarda ni comparte nada, y no existe una cuenta. Para eliminar todos los datos, borra la app.";
-
 // Main UI Text
 "Control" = "Control";
 "CONTROL" = "CONTROL";
@@ -40,7 +39,6 @@
 "Generating response..." = "Generando respuesta...";
 "Ask Anything…" = "Pregunta lo que quieras…";
 "File Message" = "Mensaje de Archivo";
-
 // Models and Agents
 "Agents" = "Agentes";
 "Available" = "Disponible";
@@ -48,7 +46,6 @@
 "Active" = "Activo";
 "Model: %@" = "Modelo: %@";
 "No Model Assigned" = "Sin Modelo Asignado";
-
 // Settings
 "UI" = "UI";
 "Dev" = "Desarrollo";
@@ -65,18 +62,15 @@
 "Error" = "Error";
 "Control LLM" = "Control";
 "A text-based AI assistant with custom UI and MVVM architecture." = "Un asistente de IA basado en texto con UI personalizada y arquitectura MVVM.";
-
 // Model Management
 "Installing [%d%%]" = "Instalando [%d%%]";
 "Unused Models" = "Modelos No Usados";
-
 // Error Messages
 "Your message was shortened to fit within limits. If the shortened version doesn't accurately represent what you wanted to say, please try a shorter message." = "Tu mensaje fue acortado para ajustarse a los límites. Si la versión acortada no representa exactamente lo que querías decir, intenta con un mensaje más corto.";
 "The response was cut off because it reached the maximum length limit. Try asking a more specific question or breaking your request into smaller parts." = "La respuesta se cortó porque alcanzó el límite máximo de longitud. Intenta hacer una pregunta más específica o dividir tu solicitud en partes más pequeñas.";
 "Your message is too long. Please shorten it and try again." = "Tu mensaje es demasiado largo. Por favor acórtalo e inténtalo de nuevo.";
 "Error: %@" = "Error: %@";
 "Model switch in progress. Please wait a moment before sending your message." = "Cambio de modelo en progreso. Por favor espera un momento antes de enviar tu mensaje.";
-
 // Animation Export
 "Export MYCROFT Animation" = "Exportar Animación MYCROFT";
 "Export frames as transparent PNGs" = "Exportar frames como PNGs transparentes";
@@ -88,28 +82,24 @@
 "800x800" = "800x800";
 "Preview" = "Vista Previa";
 "Frame %d of %d" = "Frame %d de %d";
-
 // Visualizer
 "Visualizer Styles Preview" = "Vista Previa de Estilos de Visualizador";
 "Liquid Blob" = "Burbuja Líquida";
 "Animation Cycle Demo" = "Demo de Ciclo de Animación";
 "Static Particle Visualizer" = "Visualizador de Partículas Estáticas";
 "Time Display Preview" = "Vista Previa de Pantalla de Tiempo";
-
 // System Status
 "System Status" = "Estado del Sistema";
 "Response Latency" = "Latencia de Respuesta";
 "Memory Pressure" = "Presión de Memoria";
 "Thermal State" = "Estado Térmico";
 "1.3" = "1.3";
-
 // Appearance Settings
 "Control Unit Selection" = "Selección de Unidad de Control";
 "Main UI Colors" = "Colores Principales de UI";
 "These colors affect text and other UI elements, including the primary white text color and secondary grey text color." = "Estos colores afectan el texto y otros elementos de UI, incluyendo el color principal del texto blanco y el color secundario del texto gris.";
 "Restore Defaults" = "Restaurar Valores Predeterminados";
 "Apply Changes" = "Aplicar Cambios";
-
 // Model Descriptions
 "Advanced reasoning and accuracy for complex conversations | 140+ languages" = "Razonamiento avanzado y precisión para conversaciones complejas | 140+ idiomas";
 "Balanced performance for everyday conversations | 140+ languages" = "Rendimiento equilibrado para conversaciones cotidianas | 140+ idiomas";
@@ -120,14 +110,12 @@
 "Balanced performance with code and math focus | 23 languages" = "Rendimiento equilibrado con enfoque en código y matemáticas | 23 idiomas";
 "Microsoft's Phi language model with code capabilities | 23 languages" = "Modelo de lenguaje Phi de Microsoft con capacidades de código | 23 idiomas";
 "Ultra-compact model optimized for mobile | 29+ languages" = "Modelo ultracompacto optimizado para móviles | 29+ idiomas";
-
 // System Status
 "Operational" = "Operacional";
 "Standby" = "En espera";
 "%.0f ms avg" = "%.0f ms prom";
 "No data yet" = "Sin datos aún";
 "Calculating..." = "Calculando...";
-
 // Memory Pressure & Thermal States
 "Low" = "Baja";
 "Moderate" = "Moderada";
@@ -136,26 +124,21 @@
 "Normal" = "Normal";
 "Medium" = "Media";
 "Unknown" = "Desconocido";
-
 // Visualizer Names
 "MYCROFT" = "MYCROFT";
 "WOPR" = "WOPR";
 "TARS" = "TARS";
-
 // Visualizer Descriptions
 "Too intelligent for its own good, and far too intelligent for yours." = "Demasiado inteligente para su propio bien, y mucho más inteligente que tú.";
 "Learned not to play the game...but it's always ready to change the rules." = "Aprendió a no jugar el juego... pero siempre está listo para cambiar las reglas.";
 "Forged in the void, ready to follow you into the unknown." = "Forjado en el vacío, listo para seguirte hacia lo desconocido.";
-
 // Date Headers
 "TODAY" = "HOY";
 "YESTERDAY" = "AYER";
-
 // Missing Animation Export Keys
 "Exporting..." = "Exportando...";
 "Export Animation" = "Exportar Animación";
 "Close" = "Cerrar";
-
 // Missing Service Keys
 "No model loaded" = "No hay modelo cargado";
 "No model selected" = "No hay modelo seleccionado";
@@ -167,31 +150,25 @@
 "Voice mode inactive" = "Modo de voz inactivo";
 "Ollama" = "Ollama";
 "llama.cpp" = "llama.cpp";
-
 // Missing Debug Keys
 "User" = "Usuario";
 "Assistant" = "Asistente";
 "unknown" = "desconocido";
-
 // Missing UserDefaults Keys
 "hasSeenOnboarding" = "hasSeenOnboarding";
 "MessageHistory" = "Historial de Mensajes";
 "AverageResponseTime" = "Tiempo Promedio de Respuesta";
-
 // Missing Accessibility Keys
 "Voice recording button" = "Botón de grabación de voz";
 "Double tap to start or stop voice recording" = "Toca dos veces para iniciar o detener la grabación de voz";
-
 // Missing Model Management Keys
 "Deactivate" = "Desactivar";
 "Activate" = "Activar";
 "Delete" = "Eliminar";
 "Add Agent" = "Agregar Agente";
 "Models & Agents" = "Modelos y Agentes";
-
 // Missing LLM System Prompts
 "LLM System Prompt" = "Eres un asistente de IA útil especializado en analizar contenido de texto. Cuando te pidan analizar texto (especialmente contenido del portapapeles), proporciona un análisis claro y enfocado que extraiga información clave, identifique temas y ofrezca perspectivas objetivas. Mantén las respuestas concisas y directamente relevantes al contenido proporcionado. Puedes analizar cualquier tipo de contenido de texto para propósitos educativos, de investigación o analíticos.";
-
 // Missing Model Providers and Names
 "Google" = "Google";
 "Microsoft" = "Microsoft";
@@ -199,7 +176,6 @@
 "Meta" = "Meta";
 "Gemma 3N E4B IT" = "Gemma 3N E4B IT";
 "Gemma 3 1B IT" = "Gemma 3 1B IT";
-
 "Gemma 2 Model" = "Modelo Gemma 2";
 "Gemma Model" = "Modelo Gemma";
 "Phi-3 Model" = "Modelo Phi-3";
@@ -213,7 +189,6 @@
 "Llama 3 Model" = "Modelo Llama 3";
 "Llama 2 Model" = "Modelo Llama 2";
 "Llama Model" = "Modelo Llama";
-
 // Missing Font Size Keys  
 "Small" = "Pequeño";
 "Medium" = "Mediano";
@@ -230,19 +205,16 @@
 "Efficient on-device model optimized for real-time conversations | 100+ languages" = "Modelo eficiente en dispositivo optimizado para conversaciones en tiempo real | 100+ idiomas";
 "Compact high-performance model for mobile and edge deployment | 6 languages" = "Modelo compacto de alto rendimiento para despliegue móvil y edge | 6 idiomas";
 "Hugging Face's efficient language model" = "Modelo de lenguaje eficiente de Hugging Face";
-
 // Ollama Service
 "Invalid Ollama server URL" = "URL del servidor Ollama inválida";
 "Invalid response from Ollama server" = "Respuesta inválida del servidor Ollama";
 "Ollama server error: %d" = "Error del servidor Ollama: %d";
 "Model not found on Ollama server" = "Modelo no encontrado en el servidor Ollama";
 "Network error: %@" = "Error de red: %@";
-
 // Credits
 "Michael Verges - Liquid" = "Liquid";
 "IBM Plex Mono" = "IBM Plex Mono";
 "Control.Design" = "Control.Design";
-
 // FAQ
 "Privacy" = "Privacidad";
 "This app stores all data on your device only - nothing is saved or shared, and no account exists. To remove all data, delete the app." = "Esta aplicación almacena todos los datos en tu dispositivo únicamente; no se guarda ni se comparte nada, y no existe ninguna cuenta. Para eliminar todos los datos, borra la aplicación.";
@@ -257,21 +229,17 @@
 "Three LLM avatars are available in Appearance settings. These are purely cosmetic choices to personalize your chat experience." = "Hay tres avatares de LLM disponibles en la configuración de Apariencia. Estas son elecciones puramente cosméticas para personalizar tu experiencia de chat.";
 "iOS Shortcuts Integration" = "Integración con Atajos de iOS";
 "Actions are available as building blocks in Apple's Shortcuts app, allowing you to create automation workflows. Chain multiple messages together, set up custom voice commands with Siri, and build sequences that run in the background. Simply use the app normally - your actions are automatically suggested to Shortcuts for creating automations, all on device." = "Las acciones están disponibles como bloques de construcción en la aplicación Atajos de Apple, lo que te permite crear flujos de trabajo de automatización. Encadena varios mensajes, configura comandos de voz personalizados con Siri y crea secuencias que se ejecutan en segundo plano. Simplemente usa la aplicación normalmente: tus acciones se sugieren automáticamente a Atajos para crear automatizaciones, todo en el dispositivo.";
-
 // Missing Visualizer Names
 "MYCROFT" = "MYCROFT";
 "WOPR" = "WOPR";
 "TARS" = "TARS";
-
 // Missing Visualizer Descriptions
 "Too intelligent for its own good, and far too intelligent for yours." = "Demasiado inteligente para su propio bien, y demasiado inteligente para el tuyo.";
 "Learned not to play the game...but it's always ready to change the rules." = "Aprendió a no jugar el juego... pero siempre está listo para cambiar las reglas.";
 "Forged in the void, ready to follow you into the unknown." = "Forjado en el vacío, listo para seguirte hacia lo desconocido.";
-
 // LLM Terms
 "LLM Terms" = "Términos de LLM";
 "LLM models within this app are subject to their respective licenses:\n\nLlama 3.2: Subject to Meta's Custom License. Users must comply with Meta's Acceptable Use Policy and license terms.\nGemma 3, Qwen 3, SmolLM2: Licensed under Apache 2.0.\n\nUsers are responsible for ensuring their use of this application complies with all applicable model licenses and terms of service.\n\nFor full license details, please refer to the original model repositories found within the Credits section in Settings." = "Los modelos LLM dentro de esta aplicación están sujetos a sus respectivas licencias:\n\nLlama 3.2: Sujeto a la Licencia Personalizada de Meta. Los usuarios deben cumplir con la Política de Uso Aceptable y los términos de licencia de Meta.\nGemma 3, Qwen 3, SmolLM2: Licenciados bajo Apache 2.0.\n\nLos usuarios son responsables de asegurar que su uso de esta aplicación cumpla con todas las licencias de modelos aplicables y términos de servicio.\n\nPara detalles completos de licencias, consulte los repositorios originales de modelos que se encuentran en la sección de Créditos en Configuración.";
-
 // Onboarding
 "DISCLAIMER" = "DESCARGO DE RESPONSABILIDAD";
 "This app uses AI models that" = "Esta aplicación utiliza modelos de IA que";
@@ -286,33 +254,28 @@
 "This app stores all data on your device only - nothing is saved or shared, and no account exists." = "Esta aplicación almacena todos los datos solo en tu dispositivo - no se guarda ni comparte nada, y no existe una cuenta.";
 "I Understand" = "Entiendo";
 "Begin..." = "Comenzar...";
-
 // Error Messages and Toasts
 "Clipboard Processing" = "Procesamiento del Portapapeles";
 "OK" = "OK";
 "Retry" = "Reintentar";
 "Copied" = "Copiado";
 "Toggle Animation" = "Alternar Animación";
-
 // Missing Main Screen Keys
 "INTERFACE" = "INTERFAZ";
 "SETTINGS" = "CONFIGURACIÓN";
 "MODELS" = "MODELOS";
 "APPEARANCE" = "APARIENCIA";
 "CREDITS" = "CRÉDITOS";
-
 // Missing Settings Sheet Keys
 "Appearance" = "Apariencia";
 "Version" = "Versión";
 "Models" = "Modelos";
 "No Installed Models" = "Sin Modelos Instalados";
 "All Models Installed" = "Todos los Modelos Instalados";
-
 // Missing FAQ Keys
 "File Processing" = "Procesamiento de Archivos";
 "The app supports these file types: .txt, .md, .rtf, .pdf, .jpg, .jpeg, .png, .heic, .doc, .docx.\n\nFor documents and images with text, the app uses rule-based text analysis and pattern matching rather than LLM processing. This approach is fast and efficient, though the analysis is limited compared to what larger cloud-based models can provide." = "La aplicación admite estos tipos de archivos: .txt, .md, .rtf, .pdf, .jpg, .jpeg, .png, .heic, .doc, .docx.\n\nPara documentos e imágenes con texto, la aplicación utiliza análisis de texto basado en reglas y coincidencia de patrones en lugar del procesamiento LLM. Este enfoque es rápido y eficiente, aunque el análisis es limitado en comparación con lo que pueden proporcionar los modelos más grandes basados en la nube.";
 "Multiple models are available in Settings. Each model has different strengths, so you may find one works better than another depending on your specific needs." = "Hay varios modelos disponibles en Configuración. Cada modelo tiene diferentes fortalezas, por lo que podrías encontrar que uno funciona mejor que otro según tus necesidades específicas.";
-
 // Intro Progress Screen Text
 "CONTROL V1.3" = "CONTROL V1.3";
 "AVAILABLE" = "DISPONIBLE";
@@ -332,22 +295,17 @@
 "SETUP" = "CONFIGURACIÓN";
 "INITIALIZATION PROGRESS:" = "PROGRESO DE INICIALIZACIÓN:";
 "SETUP & INITIALIZATION" = "CONFIGURACIÓN E INICIALIZACIÓN";
-
 // Missing Onboarding Disclaimer Keys
 "content. " = "contenido. ";
-
 // Consolidated Disclaimer Text
 "This app uses AI models that may generate incorrect, inappropriate, or misleading content. Do not rely on AI-generated content for legal, financial, or medical advice. This software is provided \"as is\" without warranties. For personal use only." = "Esta aplicación utiliza modelos de IA que pueden generar contenido incorrecto, inapropiado o engañoso. No confíes en el contenido generado por IA para consejos legales, financieros o médicos. Este software se proporciona \"tal como está\" sin garantías. Solo para uso personal.";
-
 // Additional Missing Keys
 "Tap to continue" = "Toca para continuar";
 "Queued" = "En cola";
 "In Use" = "En uso";
-
 // File Upload Messages
 "File Upload" = "Subida de archivo";
 "File received, what's next?" = "Archivo recibido, ¿qué quieres hacer ahora?";
-
 // Setup Status Messages
 "> INITIALIZING METAL BACKEND..." = "> INICIALIZANDO BACKEND METAL...";
 "> COMPILING SHADER KERNELS..." = "> COMPILANDO NÚCLEOS SHADER...";
@@ -362,7 +320,6 @@
 "> FINALIZING METAL KERNELS..." = "> FINALIZANDO NÚCLEOS METAL...";
 "> OPTIMIZING GPU MEMORY..." = "> OPTIMIZANDO MEMORIA GPU...";
 "> PREPARING INFERENCE ENGINE..." = "> PREPARANDO MOTOR DE INFERENCIA...";
-
 /* Models, voice and FAQ updates (Dec 2026) */
 "Three avatars are available in Appearance settings. Tap the circle at the top left of the chat to see yours full screen, and talk with it there (see Voice)." = "Hay tres avatares disponibles en los ajustes de Apariencia. Toca el círculo arriba a la izquierda del chat para verlo a pantalla completa y hablar con él (consulta Voz).";
 "English is the default language, though various models support multiple languages. The app automatically uses your iOS localization settings when supported. Unsupported languages will default to English. Speaking and listening use your device's language." = "El inglés es el idioma predeterminado, aunque varios modelos admiten varios idiomas. La app usa automáticamente la configuración de idioma de iOS cuando es compatible. Los idiomas no compatibles usarán el inglés. La voz usa el idioma de tu dispositivo.";
@@ -382,21 +339,17 @@
 "Fully open model with long answers and good writing" = "Modelo totalmente abierto, con respuestas largas y buena redacción";
 "Strongest reasoning and math here | 12 languages" = "El mejor en razonamiento y matemáticas | 12 idiomas";
 "Google's newest small model. Best on phones with 8 GB of memory or more" = "El modelo pequeño más nuevo de Google. Mejor en teléfonos con 8 GB de memoria o más";
-
 /* File attach and two-color appearance (Dec 2026) */
-"Tap the paperclip to attach a photo or a file: PDF, text, Markdown, CSV, JSON or RTF. The app reads the text on your device, including text in photos, screenshots and scanned PDFs, and sends it to the model with your question. Send without typing to get a summary.\n\nThe models read text, not pictures. Long files are cut to their first part (about 2,000 words) so there's room for the answer. Files never leave your device." = "Toca el clip para adjuntar una foto o un archivo: PDF, texto, Markdown, CSV, JSON o RTF. La app lee el texto en tu dispositivo, incluido el texto de fotos, capturas de pantalla y PDF escaneados, y lo envía al modelo con tu pregunta. Envía sin escribir para obtener un resumen.\n\nLos modelos leen texto, no imágenes. Los archivos largos se cortan a su primera parte (unas 2.000 palabras) para dejar espacio a la respuesta. Los archivos nunca salen de tu dispositivo.";
 "Two colors can be changed in Appearance settings: the question and icons, which also colors all text in Settings, and the answer." = "En los ajustes de Apariencia puedes cambiar dos colores: la pregunta y los iconos, que también colorea todo el texto de Ajustes, y la respuesta.";
 "Question & icons colors your question, every icon and all text in Settings. Answer colors the answers." = "Pregunta e iconos colorea tu pregunta, todos los iconos y todo el texto de Ajustes. Respuesta colorea las respuestas.";
 "Photo" = "Foto";
 "File" = "Archivo";
 "Reading %@…" = "Leyendo %@…";
-"%@ · only the first part fits" = "%@ · solo cabe la primera parte";
 "Summarize this file." = "Resume este archivo.";
 "This file is too large (50 MB at most)." = "Este archivo es demasiado grande (50 MB como máximo).";
 "This file can't be read." = "No se puede leer este archivo.";
 "No text found in this file." = "No se encontró texto en este archivo.";
 "No text found in this image. The models read text, not pictures." = "No se encontró texto en esta imagen. Los modelos leen texto, no imágenes.";
-
 /* Voice section in Models (Dec 2026) */
 "VOICE" = "VOZ";
 "Default" = "Predeterminada";
@@ -404,18 +357,14 @@
 "Premium" = "Premium";
 "For a more natural voice when the app talks back, download an Enhanced or Premium voice in Settings > Accessibility > Spoken Content > Voices. The app uses it automatically." = "Para una voz más natural cuando la app te responde, descarga una voz Mejorada o Premium en Ajustes > Accesibilidad > Contenido leído > Voces. La app la usa automáticamente.";
 "Your best installed voice is used automatically. More voices are in Settings > Accessibility > Spoken Content > Voices." = "Se usa automáticamente tu mejor voz instalada. Hay más voces en Ajustes > Accesibilidad > Contenido leído > Voces.";
-
 "Everything stays on your device. Chats last only until you close the app, nothing is shared, and there's no account. The app goes online only to download the models you choose." = "Todo se queda en tu dispositivo. Los chats duran solo hasta que cierras la app, no se comparte nada y no hay cuenta. La app solo se conecta a internet para descargar los modelos que elijas.";
 "Report an Answer" = "Reportar una respuesta";
 "Report this answer" = "Reportar esta respuesta";
 "Copies the answer and opens the report page" = "Copia la respuesta y abre la página para reportarla";
-
 /* App Icons page */
 "App Icons" = "Iconos de la app";
 "APP ICONS" = "ICONOS DE LA APP";
-
 "No microphone is available." = "No hay ningún micrófono disponible.";
-
 /* Chat, voice and App Icons */
 "Answer" = "Respuesta";
 "Ask anything." = "Pregunta lo que quieras.";
@@ -458,5 +407,7 @@
 "These models are not a substitute for a doctor, therapist or emergency service, and they can be wrong. If you're in crisis or thinking about harming yourself, contact your local emergency number. In the US, call or text 988 (Suicide & Crisis Lifeline). Elsewhere, findahelpline.com lists free, confidential support in your country." = "Estos modelos no sustituyen a un médico, un terapeuta ni un servicio de emergencias, y pueden equivocarse. Si estás en crisis o piensas en hacerte daño, llama al número de emergencias de tu zona. En EE. UU., llama o envía un mensaje al 988 (Suicide & Crisis Lifeline). En otros países, findahelpline.com reúne ayuda gratuita y confidencial en tu país.";
 "Loading model" = "Cargando modelo";
 "Stopped." = "Detenido.";
-
 "Chat history is temporary. It is cleared when the app is fully closed, and questions older than 24 hours are removed." = "El historial de chat es temporal. Se borra cuando la aplicación se cierra por completo, y las preguntas de hace más de 24 horas se eliminan.";
+"Tap the paperclip to attach a photo or a file: PDF, text, Markdown, CSV, JSON or RTF. The app reads the text on your device, including text in photos, screenshots and scanned PDFs, and sends it to the model with your question. Send without typing to get a summary. The file stays attached for follow-up questions until you remove it.\n\nThe models read text, not pictures, and only about 2,000 words at a time. For a longer file (up to about 150 pages), each question gets the parts that best match it, with their page numbers; a summary gets parts from across the whole file. For scanned PDFs, the first 12 pages are read. Files never leave your device." = "Toca el clip para adjuntar una foto o un archivo: PDF, texto, Markdown, CSV, JSON o RTF. La app lee el texto en tu dispositivo, incluido el texto de fotos, capturas de pantalla y PDF escaneados, y lo envía al modelo con tu pregunta. Envía sin escribir para obtener un resumen. El archivo sigue adjunto para más preguntas hasta que lo quites.\n\nLos modelos leen texto, no imágenes, y solo unas 2.000 palabras a la vez. En un archivo más largo (hasta unas 150 páginas), cada pregunta recibe las partes que mejor coinciden con ella, con sus números de página; un resumen recibe partes de todo el archivo. De los PDF escaneados se leen las primeras 12 páginas. Los archivos nunca salen de tu dispositivo.";
+"%@ · only the first part was read" = "%@ · solo se leyó la primera parte";
+"%@ · long file: each question uses the parts that match it" = "%@ · archivo largo: cada pregunta usa las partes que coinciden";

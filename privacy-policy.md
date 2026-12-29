@@ -11,7 +11,7 @@ Control LLM is an app for iPhone and iPad that runs small language models entire
 ### Data You Provide
 - **Text inputs**: Messages and prompts you send to the LLM
 - **Your voice**: When you tap the mic or talk to the avatar, the app uses the microphone and Apple's speech recognition to turn what you say into text. Recognition runs on your device only; your voice is not recorded, stored, or sent anywhere. Answers are read aloud by Apple's on-device voices.
-- **Files and photos you attach**: The app reads the text in a file or photo you choose (including text in images) on your device, and passes it to the model with your question. The file is not kept after the conversation and is not sent anywhere.
+- **Files and photos you attach**: The app reads the text in a file or photo you choose (including text in images) on your device, and passes it to the model with your question. The file's text is kept in memory only while the file is attached, so you can ask more questions about it; it is gone when you remove the file, the chat is cleared, the app is closed, or after 24 hours. It is never saved or sent anywhere.
 - **App preferences**: Settings and configurations you choose
 - **Age range**: When you open the app, it asks Apple for your age range (under 13, 13–15, 16–17, or 18 and over), as California law requires. Apple decides what to share and you can decline. The answer is stored only on your device and is never sent to us or anyone else.
 

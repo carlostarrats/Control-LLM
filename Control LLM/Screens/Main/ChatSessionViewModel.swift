@@ -62,8 +62,15 @@ final class ChatSessionViewModel: ObservableObject {
             catch { result = .failed(error.localizedDescription) }
             guard let self, self.attachRun == thisRun, !Task.isCancelled else { return }
             self.attachment = result
+            self.attachedAt = Date()
+            self.attachmentAsked = false
         }
     }
+
+    /// When the file was attached, for the 24-hour cleanup.
+    private var attachedAt = Date()
+    /// A question has been sent with the file: after that, Send needs text.
+    private var attachmentAsked = false
 
     func removeAttachment() {
         attachTask?.cancel()
@@ -73,7 +80,7 @@ final class ChatSessionViewModel: ObservableObject {
 
     /// Send works with an empty question when a file is ready ("summarize it").
     var canSendWithoutText: Bool {
-        if case .ready = attachment { return true }
+        if case .ready = attachment { return !attachmentAsked }
         return false
     }
     var isReadingAttachment: Bool {
@@ -112,13 +119,17 @@ final class ChatSessionViewModel: ObservableObject {
         observers.forEach(NotificationCenter.default.removeObserver)
     }
 
-    func send(_ text: String) {
+    /// `withFile`: send the attached file too (voice mode doesn't: its
+    /// screen doesn't show the file, and spoken questions are usually not about it).
+    func send(_ text: String, withFile: Bool = true) {
         var document: AttachedFile?
-        if case .ready(let file) = attachment { document = file }
+        if withFile, case .ready(let file) = attachment { document = file }
         var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty, document != nil { trimmed = NSLocalizedString("Summarize this file.", comment: "") }
         guard !trimmed.isEmpty, phase == .idle, !isReadingAttachment else { return }
-        if document != nil { removeAttachment() }
+        // The file stays attached, so follow-up questions use it too, until
+        // it's removed or replaced.
+        if document != nil { attachmentAsked = true }
         run += 1
         let thisRun = run
         let index = turns.count
@@ -181,6 +192,7 @@ final class ChatSessionViewModel: ObservableObject {
         guard phase == .idle else { oldTurnsPending = true; return }
         oldTurnsPending = false
         let cutoff = now.addingTimeInterval(-24 * 60 * 60)
+        if attachment != .none, attachedAt < cutoff { removeAttachment() }
         guard turns.contains(where: { $0.asked < cutoff }) else { return }
         let onScreen = turns.indices.contains(viewing) ? turns[viewing].id : nil
         turns.removeAll { $0.asked < cutoff }
@@ -198,5 +210,6 @@ final class ChatSessionViewModel: ObservableObject {
         phase = .idle
         turns = []
         viewing = 0
+        removeAttachment()
     }
 }

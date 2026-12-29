@@ -74,7 +74,7 @@ struct FAQView: View {
             ),
             FAQItem(
                 question: NSLocalizedString("File Processing", comment: ""),
-                answer: NSLocalizedString("Tap the paperclip to attach a photo or a file: PDF, text, Markdown, CSV, JSON or RTF. The app reads the text on your device, including text in photos, screenshots and scanned PDFs, and sends it to the model with your question. Send without typing to get a summary.\n\nThe models read text, not pictures. Long files are cut to their first part (about 2,000 words) so there's room for the answer. Files never leave your device.", comment: "")
+                answer: NSLocalizedString("Tap the paperclip to attach a photo or a file: PDF, text, Markdown, CSV, JSON or RTF. The app reads the text on your device, including text in photos, screenshots and scanned PDFs, and sends it to the model with your question. Send without typing to get a summary. The file stays attached for follow-up questions until you remove it.\n\nThe models read text, not pictures, and only about 2,000 words at a time. For a longer file (up to about 150 pages), each question gets the parts that best match it, with their page numbers; a summary gets parts from across the whole file. For scanned PDFs, the first 12 pages are read. Files never leave your device.", comment: "")
             ),
             FAQItem(
                 question: NSLocalizedString("Getting Help", comment: ""),

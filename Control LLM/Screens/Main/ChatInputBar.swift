@@ -147,8 +147,11 @@ struct ChatInputBar: View {
         case .none: return ""
         case .reading(let name): return String(format: NSLocalizedString("Reading %@…", comment: ""), name)
         case .ready(let file):
-            return file.wasShortened
-                ? String(format: NSLocalizedString("%@ · only the first part fits", comment: ""), file.name)
+            if file.wasShortened {
+                return String(format: NSLocalizedString("%@ · only the first part was read", comment: ""), file.name)
+            }
+            return file.isLong
+                ? String(format: NSLocalizedString("%@ · long file: each question uses the parts that match it", comment: ""), file.name)
                 : file.name
         case .failed(let message): return message
         }

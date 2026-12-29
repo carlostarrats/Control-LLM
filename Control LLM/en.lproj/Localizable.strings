@@ -30,7 +30,6 @@
 // Voice availability question removed
 // Voice settings explanation removed
 "PrivacyNotice" = "This app stores all data on your device only — nothing is saved or shared, and no account exists. To remove all data, delete the app.";
-
 // Main UI Text
 "Control" = "Control";
 "CONTROL" = "CONTROL";
@@ -40,7 +39,6 @@
 "Generating response..." = "Generating response...";
 "Ask Anything…" = "Ask anything…";
 "File Message" = "File Message";
-
 // Models and Agents
 "Agents" = "Agents";
 "Available" = "Available";
@@ -48,7 +46,6 @@
 "Active" = "Active";
 "Model: %@" = "Model: %@";
 "No Model Assigned" = "No Model Assigned";
-
 // Settings
 "UI" = "UI";
 "Dev" = "Dev";
@@ -65,18 +62,15 @@
 "Error" = "Error";
 "Control LLM" = "Control";
 "A text-based AI assistant with custom UI and MVVM architecture." = "A text-based AI assistant with custom UI and MVVM architecture.";
-
 // Model Management
 "Installing [%d%%]" = "Installing [%d%%]";
 "Unused Models" = "Unused Models";
-
 // Error Messages
 "Your message was shortened to fit within limits. If the shortened version doesn't accurately represent what you wanted to say, please try a shorter message." = "Your message was shortened to fit within limits. If the shortened version doesn't accurately represent what you wanted to say, please try a shorter message.";
 "The response was cut off because it reached the maximum length limit. Try asking a more specific question or breaking your request into smaller parts." = "The response was cut off because it reached the maximum length limit. Try asking a more specific question or breaking your request into smaller parts.";
 "Your message is too long. Please shorten it and try again." = "Your message is too long. Please shorten it and try again.";
 "Error: %@" = "Error: %@";
 "Model switch in progress. Please wait a moment before sending your message." = "Model switch in progress. Please wait a moment before sending your message.";
-
 // Animation Export
 "Export MYCROFT Animation" = "Export MYCROFT Animation";
 "Export frames as transparent PNGs" = "Export frames as transparent PNGs";
@@ -88,28 +82,24 @@
 "800x800" = "800x800";
 "Preview" = "Preview";
 "Frame %d of %d" = "Frame %d of %d";
-
 // Visualizer
 "Visualizer Styles Preview" = "Visualizer Styles Preview";
 "Liquid Blob" = "Liquid Blob";
 "Animation Cycle Demo" = "Animation Cycle Demo";
 "Static Particle Visualizer" = "Static Particle Visualizer";
 "Time Display Preview" = "Time Display Preview";
-
 // System Status
 "System Status" = "System Status";
 "Response Latency" = "Response Latency";
 "Memory Pressure" = "Memory Pressure";
 "Thermal State" = "Thermal State";
 "1.3" = "1.3";
-
 // Appearance Settings
 "Control Unit Selection" = "Control Unit Selection";
 "Main UI Colors" = "Main UI Colors";
 "These colors affect text and other UI elements, including the primary white text color and secondary grey text color." = "These colors affect text and other UI elements, including the primary white text color and secondary grey text color.";
 "Restore Defaults" = "Restore Defaults";
 "Apply Changes" = "Apply Changes";
-
 // Model Descriptions
 "Advanced reasoning and accuracy for complex conversations | 140+ languages" = "Advanced reasoning and accuracy for complex conversations | 140+ languages";
 "Balanced performance for everyday conversations | 140+ languages" = "Balanced performance for everyday conversations | 140+ languages";
@@ -120,14 +110,12 @@
 "Balanced performance with code and math focus | 23 languages" = "Balanced performance with code and math focus | 23 languages";
 "Microsoft's Phi language model with code capabilities | 23 languages" = "Microsoft's Phi language model with code capabilities | 23 languages";
 "Ultra-compact model optimized for mobile | 29+ languages" = "Ultra-compact model optimized for mobile | 29+ languages";
-
 // System Status
 "Operational" = "Operational";
 "Standby" = "Standby";
 "%.0f ms avg" = "%.0f ms avg";
 "No data yet" = "No data yet";
 "Calculating..." = "Calculating...";
-
 // Memory Pressure & Thermal States
 "Low" = "Low";
 "Moderate" = "Moderate";
@@ -136,17 +124,14 @@
 "Normal" = "Normal";
 "Medium" = "Medium";
 "Unknown" = "Unknown";
-
 // Visualizer Names
 "MYCROFT" = "MYCROFT";
 "WOPR" = "WOPR";
 "TARS" = "TARS";
-
 // Visualizer Descriptions
 "Too intelligent for its own good, and far too intelligent for yours." = "Too intelligent for its own good, and far too intelligent for yours.";
 "Learned not to play the game...but it's always ready to change the rules." = "Learned not to play the game...but it's always ready to change the rules.";
 "Forged in the void, ready to follow you into the unknown." = "Forged in the void, ready to follow you into the unknown.";
-
 // Date Headers
 "TODAY" = "TODAY";
 "YESTERDAY" = "YESTERDAY";
@@ -159,19 +144,16 @@
 "Meta's previous generation language model" = "Meta's previous generation language model";
 "Meta's open source language model" = "Meta's open source language model";
 "Custom or specialized language model" = "Custom or specialized language model";
-
 // Ollama Service
 "Invalid Ollama server URL" = "Invalid Ollama server URL";
 "Invalid response from Ollama server" = "Invalid response from Ollama server";
 "Ollama server error: %d" = "Ollama server error: %d";
 "Model not found on Ollama server" = "Model not found on Ollama server";
 "Network error: %@" = "Network error: %@";
-
 // Credits
 "Michael Verges - Liquid" = "Liquid";
 "IBM Plex Mono" = "IBM Plex Mono";
 "Control.Design" = "Control.Design";
-
 // FAQ
 "Privacy" = "Privacy";
 "This app stores all data on your device only - nothing is saved or shared, and no account exists. To remove all data, delete the app." = "This app stores all data on your device only - nothing is saved or shared, and no account exists. To remove all data, delete the app.";
@@ -187,12 +169,10 @@
 "Three LLM avatars are available in Appearance settings. These are purely cosmetic choices to personalize your chat experience." = "Three LLM avatars are available in Appearance settings. These are purely cosmetic choices to personalize your chat experience.";
 "iOS Shortcuts Integration" = "iOS Shortcuts Integration";
 "Actions are available as building blocks in Apple's Shortcuts app, allowing you to create automation workflows. Chain multiple messages together, set up custom voice commands with Siri, and build sequences that run in the background. Simply use the app normally - your actions are automatically suggested to Shortcuts for creating automations, all on device." = "Actions are available as building blocks in Apple's Shortcuts app, allowing you to create automation workflows. Chain multiple messages together, set up custom voice commands with Siri, and build sequences that run in the background. Simply use the app normally - your actions are automatically suggested to Shortcuts for creating automations, all on device.";
-
 // Missing Animation Export Keys
 "Exporting..." = "Exporting...";
 "Export Animation" = "Export Animation";
 "Close" = "Close";
-
 // Missing Service Keys
 "No model loaded" = "No model loaded";
 "No model selected" = "No model selected";
@@ -204,40 +184,33 @@
 "Voice mode inactive" = "Voice mode inactive";
 "Ollama" = "Ollama";
 "llama.cpp" = "llama.cpp";
-
 // Missing Debug Keys
 "User" = "User";
 "Assistant" = "Assistant";
 "unknown" = "unknown";
-
 // Missing UserDefaults Keys
 "hasSeenOnboarding" = "hasSeenOnboarding";
 "MessageHistory" = "MessageHistory";
 "AverageResponseTime" = "AverageResponseTime";
-
 // Missing Accessibility Keys
 "Voice recording button" = "Voice recording button";
 "Double tap to start or stop voice recording" = "Double tap to start or stop voice recording";
-
 // Missing Main Screen Keys
 "INTERFACE" = "INTERFACE";
 "SETTINGS" = "SETTINGS";
 "MODELS" = "MODELS";
 "APPEARANCE" = "APPEARANCE";
 "CREDITS" = "CREDITS";
-
 // Missing Settings Sheet Keys
 "Appearance" = "Appearance";
 "Version" = "Version";
 "Models" = "Models";
 "No Installed Models" = "No Installed Models";
 "All Models Installed" = "All Models Installed";
-
 // Missing FAQ Keys
 "File Processing" = "File Processing";
 "The app supports these file types: .txt, .md, .rtf, .pdf, .jpg, .jpeg, .png, .heic, .doc, .docx.\n\nFor documents and images with text, the app uses rule-based text analysis and pattern matching rather than LLM processing. This approach is fast and efficient, though the analysis is limited compared to what larger cloud-based models can provide." = "The app supports these file types: .txt, .md, .rtf, .pdf, .jpg, .jpeg, .png, .heic, .doc, .docx.\n\nFor documents and images with text, the app uses rule-based text analysis and pattern matching rather than LLM processing. This approach is fast and efficient, though the analysis is limited compared to what larger cloud-based models can provide.";
 "Multiple models are available in Settings. Each model has different strengths, so you may find one works better than another depending on your specific needs." = "Multiple models are available in Settings. Each model has different strengths, so you may find one works better than another depending on your specific needs.";
-
 // Intro Progress Screen Text
 "CONTROL V1.3" = "CONTROL V1.3";
 "AVAILABLE" = "AVAILABLE";
@@ -257,22 +230,17 @@
 "SETUP" = "SETUP";
 "INITIALIZATION PROGRESS:" = "INITIALIZATION PROGRESS:";
 "SETUP & INITIALIZATION" = "SETUP & INITIALIZATION";
-
 // Missing Onboarding Disclaimer Keys
 "content. " = "content. ";
-
 // Consolidated Disclaimer Text
 "This app uses AI models that may generate incorrect, inappropriate, or misleading content. Do not rely on AI-generated content for legal, financial, or medical advice. This software is provided \"as is\" without warranties. For personal use only." = "This app uses AI models that may generate incorrect, inappropriate, or misleading content. Do not rely on AI-generated content for legal, financial, or medical advice. This software is provided \"as is\" without warranties. For personal use only.";
-
 // Additional Missing Keys
 "Tap to continue" = "Tap to continue";
 "Queued" = "Queued";
 "In Use" = "In Use";
-
 // File Upload Messages
 "File Upload" = "File Upload";
 "File received, what's next?" = "File received, what's next?";
-
 // Missing Keys from French/Spanish
 "%.0f ms avg" = "%.0f ms avg";
 "A text-based AI assistant with custom UI and MVVM architecture." = "A text-based AI assistant with custom UI and MVVM architecture.";
@@ -426,12 +394,10 @@
 "YESTERDAY" = "YESTERDAY";
 "Your message is too long. Please shorten it and try again." = "Your message is too long. Please shorten it and try again.";
 "Your message was shortened to fit within limits. If the shortened version doesn't accurately represent what you wanted to say, please try a shorter message." = "Your message was shortened to fit within limits. If the shortened version doesn't accurately represent what you wanted to say, please try a shorter message.";
-
 // Missing Model Management Keys
 "Deactivate" = "Deactivate";
 "Activate" = "Activate";
 "Delete" = "Delete";
-
 // Setup Status Messages
 "> INITIALIZING METAL BACKEND..." = "> INITIALIZING METAL BACKEND...";
 "> COMPILING SHADER KERNELS..." = "> COMPILING SHADER KERNELS...";
@@ -448,10 +414,8 @@
 "> PREPARING INFERENCE ENGINE..." = "> PREPARING INFERENCE ENGINE...";
 "Add Agent" = "Add Agent";
 "Models & Agents" = "Models & Agents";
-
 // Missing LLM System Prompts
 "LLM System Prompt" = "You are a helpful assistant. Give clear, accurate answers. Say \"I don't know\" if uncertain.";
-
 // Missing Model Providers and Names
 "Google" = "Google";
 "Microsoft" = "Microsoft";
@@ -459,7 +423,6 @@
 "Meta" = "Meta";
 "Gemma 3N E4B IT" = "Gemma 3N E4B IT";
 "Gemma 3 1B IT" = "Gemma 3 1B IT";
-
 "Gemma 2 Model" = "Gemma 2 Model";
 "Gemma Model" = "Gemma Model";
 "Phi-3 Model" = "Phi-3 Model";
@@ -472,26 +435,21 @@
 "Llama 3 Model" = "Llama 3 Model";
 "Llama 2 Model" = "Llama 2 Model";
 "Llama Model" = "Llama Model";
-
 // Missing Font Size Keys  
 "Small" = "Small";
 "Medium" = "Medium";
 "Large" = "Large";
-
 // Missing Visualizer Names
 "MYCROFT" = "MYCROFT";
 "WOPR" = "WOPR";
 "TARS" = "TARS";
-
 // Missing Visualizer Descriptions
 "Too intelligent for its own good, and far too intelligent for yours." = "Too intelligent for its own good, and far too intelligent for yours.";
 "Learned not to play the game...but it's always ready to change the rules." = "Learned not to play the game...but it's always ready to change the rules.";
 "Forged in the void, ready to follow you into the unknown." = "Forged in the void, ready to follow you into the unknown.";
-
 // LLM Terms
 "LLM Terms" = "LLM Terms";
 "LLM models within this app are subject to their respective licenses:\n\nLlama 3.2: Subject to Meta's Custom License. Users must comply with Meta's Acceptable Use Policy and license terms.\nGemma 3, Qwen 3, SmolLM2: Licensed under Apache 2.0.\n\nUsers are responsible for ensuring their use of this application complies with all applicable model licenses and terms of service.\n\nFor full license details, please refer to the original model repositories found within the Credits section in Settings." = "LLM models within this app are subject to their respective licenses:\n\nLlama 3.2: Subject to Meta's Custom License. Users must comply with Meta's Acceptable Use Policy and license terms.\nGemma 3, Qwen 3, SmolLM2: Licensed under Apache 2.0.\n\nUsers are responsible for ensuring their use of this application complies with all applicable model licenses and terms of service.\n\nFor full license details, please refer to the original model repositories found within the Credits section in Settings.";
-
 // Onboarding
 "DISCLAIMER" = "DISCLAIMER";
 "This app uses AI models that" = "This app uses AI models that";
@@ -506,14 +464,12 @@
 "This app stores all data on your device only - nothing is saved or shared, and no account exists." = "This app stores all data on your device only - nothing is saved or shared, and no account exists.";
 "I Understand" = "I Understand";
 "Begin..." = "Begin...";
-
 // Error Messages and Toasts
 "Clipboard Processing" = "Clipboard Processing";
 "OK" = "OK";
 "Retry" = "Retry";
 "Copied" = "Copied";
 "Toggle Animation" = "Toggle Animation";
-
 /* Models, voice and FAQ updates (Dec 2026) */
 "Three avatars are available in Appearance settings. Tap the circle at the top left of the chat to see yours full screen, and talk with it there (see Voice)." = "Three avatars are available in Appearance settings. Tap the circle at the top left of the chat to see yours full screen, and talk with it there (see Voice).";
 "English is the default language, though various models support multiple languages. The app automatically uses your iOS localization settings when supported. Unsupported languages will default to English. Speaking and listening use your device's language." = "English is the default language, though various models support multiple languages. The app automatically uses your iOS localization settings when supported. Unsupported languages will default to English. Speaking and listening use your device's language.";
@@ -533,21 +489,17 @@
 "Fully open model with long answers and good writing" = "Fully open model with long answers and good writing";
 "Strongest reasoning and math here | 12 languages" = "Strongest reasoning and math here | 12 languages";
 "Google's newest small model. Best on phones with 8 GB of memory or more" = "Google's newest small model. Best on phones with 8 GB of memory or more";
-
 /* File attach and two-color appearance (Dec 2026) */
-"Tap the paperclip to attach a photo or a file: PDF, text, Markdown, CSV, JSON or RTF. The app reads the text on your device, including text in photos, screenshots and scanned PDFs, and sends it to the model with your question. Send without typing to get a summary.\n\nThe models read text, not pictures. Long files are cut to their first part (about 2,000 words) so there's room for the answer. Files never leave your device." = "Tap the paperclip to attach a photo or a file: PDF, text, Markdown, CSV, JSON or RTF. The app reads the text on your device, including text in photos, screenshots and scanned PDFs, and sends it to the model with your question. Send without typing to get a summary.\n\nThe models read text, not pictures. Long files are cut to their first part (about 2,000 words) so there's room for the answer. Files never leave your device.";
 "Two colors can be changed in Appearance settings: the question and icons, which also colors all text in Settings, and the answer." = "Two colors can be changed in Appearance settings: the question and icons, which also colors all text in Settings, and the answer.";
 "Question & icons colors your question, every icon and all text in Settings. Answer colors the answers." = "Question & icons colors your question, every icon and all text in Settings. Answer colors the answers.";
 "Photo" = "Photo";
 "File" = "File";
 "Reading %@…" = "Reading %@…";
-"%@ · only the first part fits" = "%@ · only the first part fits";
 "Summarize this file." = "Summarize this file.";
 "This file is too large (50 MB at most)." = "This file is too large (50 MB at most).";
 "This file can't be read." = "This file can't be read.";
 "No text found in this file." = "No text found in this file.";
 "No text found in this image. The models read text, not pictures." = "No text found in this image. The models read text, not pictures.";
-
 /* Voice section in Models (Dec 2026) */
 "VOICE" = "VOICE";
 "Default" = "Default";
@@ -555,16 +507,13 @@
 "Premium" = "Premium";
 "For a more natural voice when the app talks back, download an Enhanced or Premium voice in Settings > Accessibility > Spoken Content > Voices. The app uses it automatically." = "For a more natural voice when the app talks back, download an Enhanced or Premium voice in Settings > Accessibility > Spoken Content > Voices. The app uses it automatically.";
 "Your best installed voice is used automatically. More voices are in Settings > Accessibility > Spoken Content > Voices." = "Your best installed voice is used automatically. More voices are in Settings > Accessibility > Spoken Content > Voices.";
-
 "Everything stays on your device. Chats last only until you close the app, nothing is shared, and there's no account. The app goes online only to download the models you choose." = "Everything stays on your device. Chats last only until you close the app, nothing is shared, and there's no account. The app goes online only to download the models you choose.";
 "Report an Answer" = "Report an Answer";
 "Report this answer" = "Report this answer";
 "Copies the answer and opens the report page" = "Copies the answer and opens the report page";
-
 /* App Icons page */
 "App Icons" = "App Icons";
 "APP ICONS" = "APP ICONS";
-
 "No microphone is available." = "No microphone is available.";
 "Still getting speech ready. Try again in a moment." = "Still getting speech ready. Try again in a moment.";
 "%.1f s to first word" = "%.1f s to first word";
@@ -572,5 +521,7 @@
 "These models are not a substitute for a doctor, therapist or emergency service, and they can be wrong. If you're in crisis or thinking about harming yourself, contact your local emergency number. In the US, call or text 988 (Suicide & Crisis Lifeline). Elsewhere, findahelpline.com lists free, confidential support in your country." = "These models are not a substitute for a doctor, therapist or emergency service, and they can be wrong. If you're in crisis or thinking about harming yourself, contact your local emergency number. In the US, call or text 988 (Suicide & Crisis Lifeline). Elsewhere, findahelpline.com lists free, confidential support in your country.";
 "Loading model" = "Loading model";
 "Stopped." = "Stopped.";
-
 "Chat history is temporary. It is cleared when the app is fully closed, and questions older than 24 hours are removed." = "Chat history is temporary. It is cleared when the app is fully closed, and questions older than 24 hours are removed.";
+"Tap the paperclip to attach a photo or a file: PDF, text, Markdown, CSV, JSON or RTF. The app reads the text on your device, including text in photos, screenshots and scanned PDFs, and sends it to the model with your question. Send without typing to get a summary. The file stays attached for follow-up questions until you remove it.\n\nThe models read text, not pictures, and only about 2,000 words at a time. For a longer file (up to about 150 pages), each question gets the parts that best match it, with their page numbers; a summary gets parts from across the whole file. For scanned PDFs, the first 12 pages are read. Files never leave your device." = "Tap the paperclip to attach a photo or a file: PDF, text, Markdown, CSV, JSON or RTF. The app reads the text on your device, including text in photos, screenshots and scanned PDFs, and sends it to the model with your question. Send without typing to get a summary. The file stays attached for follow-up questions until you remove it.\n\nThe models read text, not pictures, and only about 2,000 words at a time. For a longer file (up to about 150 pages), each question gets the parts that best match it, with their page numbers; a summary gets parts from across the whole file. For scanned PDFs, the first 12 pages are read. Files never leave your device.";
+"%@ · only the first part was read" = "%@ · only the first part was read";
+"%@ · long file: each question uses the parts that match it" = "%@ · long file: each question uses the parts that match it";

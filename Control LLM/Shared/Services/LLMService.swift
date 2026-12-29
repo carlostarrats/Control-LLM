@@ -277,17 +277,31 @@ final class LLMService: InferenceEngine, @unchecked Sendable {
                 throw LLMServiceError.modelNotLoaded
             }
             let contextSize = Int(llm_bridge_get_context_size(context))
-            var documentText = document.map { InputValidator.sanitizeInput($0.text) }
+            // A long file: the parts that best match this question, within
+            // `chars` characters.
+            func fileText(_ file: AttachedFile, chars: Int) -> String {
+                let picked = DocumentExcerpt.select(from: file.text, question: userText, budget: chars)
+                let note: String
+                switch picked.kind {
+                case .whole: note = ""
+                case .matches: note = "(A long file: these are the parts most related to the question, not the whole text. [Page N] marks where a page starts; […] marks skipped text.)\n\n"
+                case .samples: note = "(A long file: these are samples from across it, not the whole text. [Page N] marks where a page starts; […] marks skipped text.)\n\n"
+                }
+                return note + InputValidator.sanitizeInput(picked.text)
+            }
+            var chars = DocumentExcerpt.budget
+            var documentText = document.map { fileText($0, chars: chars) }
             filter = ModelOutputFilter(startsInReasoning: Self.mayReasonWithoutOpeningTag(forModel: filename))
             var prompt = try renderPrompt(userText, document: document.map { ($0.name, documentText ?? "") }, filename: filename)
             var promptTokens = Int(prompt.withCString { llm_bridge_count_tokens(context, $0) })
-            // A file that doesn't leave room for an answer is cut, in
-            // proportion, until it does (a few passes: tokens per character vary).
+            // A file that doesn't leave room for an answer (dense text, numbers,
+            // Chinese: more tokens per character) is picked again from a smaller
+            // budget, which drops the weakest matches, until it fits.
             let room = contextSize - Self.answerRoomWithDocument
             var passes = 0
             while let text = documentText, let document, promptTokens > room, passes < 4, !text.isEmpty {
-                let keep = max(0, Int(Double(text.count) * Double(room) / Double(promptTokens) * 0.9))
-                documentText = String(text.prefix(keep))
+                chars = max(500, Int(Double(chars) * Double(room) / Double(promptTokens) * 0.9))
+                documentText = passes == 3 ? String(text.prefix(chars)) : fileText(document, chars: chars)
                 prompt = try renderPrompt(userText, document: (document.name, documentText ?? ""), filename: filename)
                 promptTokens = Int(prompt.withCString { llm_bridge_count_tokens(context, $0) })
                 passes += 1

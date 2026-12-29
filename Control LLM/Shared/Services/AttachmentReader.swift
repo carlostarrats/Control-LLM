@@ -8,9 +8,10 @@
 //  The models here read text only, so a picture with no text in it is refused
 //  rather than passed on as nothing.
 //
-//  Text is cut to `maxCharacters` so the file, the question and the answer fit
-//  in the model's context window; `wasShortened` tells the user only the first
-//  part was read. LLMService trims further by tokens if needed.
+//  The whole text is kept (up to `maxCharacters`, about 150 pages) while the
+//  file is attached; for each question DocumentExcerpt picks the parts that
+//  fit beside it in the model's window. `wasShortened`: the file was longer
+//  than that, or a scan had more pages than text recognition reads.
 //
 
 import Foundation
@@ -23,15 +24,24 @@ struct AttachedFile: Equatable, Sendable {
     let name: String
     let text: String
     let wasShortened: Bool
+    /// Longer than one question's share: each question gets chosen parts.
+    /// Counted once here, not on every redraw of the input bar.
+    let isLong: Bool
+
+    init(name: String, text: String, wasShortened: Bool) {
+        self.name = name
+        self.text = text
+        self.wasShortened = wasShortened
+        self.isLong = text.count > DocumentExcerpt.budget
+    }
 }
 
 enum AttachmentReader {
-    /// About 3,000 tokens of English: what fits beside a question and answer
-    /// in the 4,096-token window.
-    static let maxCharacters = 12_000
+    /// About 150 pages: kept in memory while attached (well under 1 MB).
+    static let maxCharacters = 400_000
     static let maxFileBytes = 50 * 1024 * 1024
     /// Scanned PDFs: how many pages to run text recognition on.
-    static let maxScannedPages = 8
+    static let maxScannedPages = 12
 
     static let contentTypes: [UTType] = [
         .pdf, .plainText, .utf8PlainText, .text, .rtf, .commaSeparatedText, .json, .image,
@@ -64,8 +74,9 @@ enum AttachmentReader {
 
             let type = UTType(filenameExtension: url.pathExtension) ?? .data
             let text: String
+            var cut = false
             if type.conforms(to: .pdf) {
-                text = try readPDF(url)
+                (text, cut) = try readPDF(url)
             } else if type.conforms(to: .image) {
                 guard let data = try? Data(contentsOf: url) else { throw Failure.unreadable }
                 text = try recognizeText(inImageData: data)
@@ -76,7 +87,7 @@ enum AttachmentReader {
             } else {
                 text = try readPlainText(url)
             }
-            return try finish(name: url.lastPathComponent, text: text)
+            return try finish(name: url.lastPathComponent, text: text, alreadyCut: cut)
         }.value
     }
 
@@ -103,17 +114,21 @@ enum AttachmentReader {
         throw Failure.unreadable
     }
 
-    private static func readPDF(_ url: URL) throws -> String {
+    /// PDF text, each page after a "[Page N]" line so answers can cite pages.
+    private static func readPDF(_ url: URL) throws -> (text: String, cut: Bool) {
         guard let pdf = PDFDocument(url: url) else { throw Failure.unreadable }
         guard !pdf.isLocked else { throw Failure.unreadable }
 
         var text = ""
+        var letters = 0
         for i in 0..<pdf.pageCount {
-            guard let page = pdf.page(at: i) else { continue }
-            if let s = page.string { text += s + "\n\n" }
+            guard let page = pdf.page(at: i), let s = page.string,
+                  !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            text += "[Page \(i + 1)]\n" + s + "\n\n"
+            letters += s.count
             if text.count > maxCharacters { break }
         }
-        if text.trimmingCharacters(in: .whitespacesAndNewlines).count >= 20 { return text }
+        if letters >= 20 { return (text, false) }
 
         // No text layer: a scan. Recognize the text on the first pages.
         var scanned = ""
@@ -122,10 +137,12 @@ enum AttachmentReader {
             let bounds = page.bounds(for: .mediaBox)
             let scale = 2000 / max(bounds.width, bounds.height, 1)
             let image = page.thumbnail(of: CGSize(width: bounds.width * scale, height: bounds.height * scale), for: .mediaBox)
-            if let cg = image.cgImage { scanned += recognizeText(in: cg, orientation: .up) + "\n\n" }
-            if scanned.count > maxCharacters { break }
+            if let cg = image.cgImage {
+                let s = recognizeText(in: cg, orientation: .up)
+                if !s.isEmpty { scanned += "[Page \(i + 1)]\n" + s + "\n\n" }
+            }
         }
-        return scanned
+        return (scanned, pdf.pageCount > maxScannedPages)
     }
 
     private static func recognizeText(inImageData data: Data) throws -> String {
@@ -159,15 +176,16 @@ enum AttachmentReader {
 
     // MARK: - Shared
 
-    static func finish(name: String, text: String) throws -> AttachedFile {
+    static func finish(name: String, text: String, alreadyCut: Bool = false) throws -> AttachedFile {
         let cleaned = text
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\u{0}", with: "")
             .replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleaned.isEmpty else { throw Failure.noText }
+        guard !cleaned.replacingOccurrences(of: #"\[Page \d+\]"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw Failure.noText }
         if cleaned.count <= maxCharacters {
-            return AttachedFile(name: name, text: cleaned, wasShortened: false)
+            return AttachedFile(name: name, text: cleaned, wasShortened: alreadyCut)
         }
         return AttachedFile(name: name, text: String(cleaned.prefix(maxCharacters)), wasShortened: true)
     }

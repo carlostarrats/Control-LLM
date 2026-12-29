@@ -119,7 +119,7 @@ final class VoiceConversation: ObservableObject {
         state = .thinking
 
         let before = chat.turns.count
-        chat.send(question)
+        chat.send(question, withFile: false)
         guard chat.turns.count > before, let id = chat.turns.last?.id else {
             // The chat was still busy with a typed question; try again shortly.
             listen()
