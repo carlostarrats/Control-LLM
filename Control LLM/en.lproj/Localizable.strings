@@ -318,7 +318,6 @@
 "Llama Model" = "Llama Model";
 "llama.cpp error: %@" = "llama.cpp error: %@";
 "LLM models within this app are subject to their respective licenses:\n\nLlama 3.2: Subject to Meta's Custom License. Users must comply with Meta's Acceptable Use Policy and license terms.\nGemma 3, Qwen 3, SmolLM2: Licensed under Apache 2.0.\n\nUsers are responsible for ensuring their use of this application complies with all applicable model licenses and terms of service.\n\nFor full license details, please refer to the original model repositories found within the Credits section in Settings." = "LLM models within this app are subject to their respective licenses:\n\nLlama 3.2: Subject to Meta's Custom License. Users must comply with Meta's Acceptable Use Policy and license terms.\nGemma 3, Qwen 3, SmolLM2: Licensed under Apache 2.0.\n\nUsers are responsible for ensuring their use of this application complies with all applicable model licenses and terms of service.\n\nFor full license details, please refer to the original model repositories found within the Credits section in Settings.";
-"LLM System Prompt" = "You are a helpful AI assistant specialized in analyzing text content. When asked to analyze text (especially clipboard content), provide clear and targeted analysis that extracts key information, identifies themes, and offers objective insights. Keep responses concise and directly relevant to the provided content. You can analyze any type of text content for educational, research, or analytical purposes.";
 "LLM Terms" = "LLM Terms";
 "Low" = "Low";
 "Made by Control.Design" = "Made by Control.Design";
@@ -415,7 +414,8 @@
 "Add Agent" = "Add Agent";
 "Models & Agents" = "Models & Agents";
 // Missing LLM System Prompts
-"LLM System Prompt" = "You are a helpful assistant. Give clear, accurate answers. Say \"I don't know\" if uncertain.";
+"LLM System Prompt" = "You are a helpful assistant. Give clear, accurate answers. Earlier messages in this chat are included: use them to understand follow-up questions. If you can't find something in this chat and don't know it, say so instead of guessing.";
+"LLM History Left Out" = "Older messages in this chat were left out because they didn't fit. If the user mentions something you can't see here, say so and ask them to repeat it.";
 // Missing Model Providers and Names
 "Google" = "Google";
 "Microsoft" = "Microsoft";
@@ -477,7 +477,7 @@
 "This app stores all data on your device only - nothing is saved or shared, and no account exists. Your voice is turned into text on your device and never leaves it. The app goes online only to download the models you choose. To remove all data, delete the app." = "This app stores all data on your device only - nothing is saved or shared, and no account exists. Your voice is turned into text on your device and never leaves it. The app goes online only to download the models you choose. To remove all data, delete the app.";
 "Three colors can be changed in Appearance settings: the question and chat icons, the question's background, and the answer." = "Three colors can be changed in Appearance settings: the question and chat icons, the question's background, and the answer.";
 "Voice" = "Voice";
-"Tap the wave next to the text box to speak instead of typing.\n\nOn the avatar screen, tap the wave at the bottom to talk with the model: it listens until you pause, answers out loud, then listens again. Tap the wave again to stop. Your questions and answers also appear in the chat.\n\nEverything runs on your device. For a more natural voice, download an Enhanced or Premium voice in Settings > Accessibility > Spoken Content > Voices." = "Tap the wave next to the text box to speak instead of typing.\n\nOn the avatar screen, tap the wave at the bottom to talk with the model: it listens until you pause, answers out loud, then listens again. Tap the wave again to stop. Your questions and answers also appear in the chat.\n\nEverything runs on your device. For a more natural voice, download an Enhanced or Premium voice in Settings > Accessibility > Spoken Content > Voices.";
+"Tap the wave next to the text box to speak instead of typing.\n\nOn the avatar screen, tap the wave at the bottom to talk with the model: it listens until you pause, answers out loud, then listens again. Tap the wave again to stop. Your questions and answers also appear in the chat.\n\nEverything runs on your device. For a more natural voice, go to Settings > Accessibility > Read & Speak > Voices, choose your language, tap Voice and download an Enhanced or Premium voice. (On older iOS: Accessibility > Spoken Content > Voices.)" = "Tap the wave next to the text box to speak instead of typing.\n\nOn the avatar screen, tap the wave at the bottom to talk with the model: it listens until you pause, answers out loud, then listens again. Tap the wave again to stop. Your questions and answers also appear in the chat.\n\nEverything runs on your device. For a more natural voice, go to Settings > Accessibility > Read & Speak > Voices, choose your language, tap Voice and download an Enhanced or Premium voice. (On older iOS: Accessibility > Spoken Content > Voices.)";
 "Listening…" = "Listening…";
 "Allow the microphone and speech recognition in Settings to talk." = "Allow the microphone and speech recognition in Settings to talk.";
 "Couldn't start listening." = "Couldn't start listening.";
@@ -505,8 +505,8 @@
 "Default" = "Default";
 "Enhanced" = "Enhanced";
 "Premium" = "Premium";
-"For a more natural voice when the app talks back, download an Enhanced or Premium voice in Settings > Accessibility > Spoken Content > Voices. The app uses it automatically." = "For a more natural voice when the app talks back, download an Enhanced or Premium voice in Settings > Accessibility > Spoken Content > Voices. The app uses it automatically.";
-"Your best installed voice is used automatically. More voices are in Settings > Accessibility > Spoken Content > Voices." = "Your best installed voice is used automatically. More voices are in Settings > Accessibility > Spoken Content > Voices.";
+"For a more natural voice when the app talks back, go to Settings > Accessibility > Read & Speak > Voices, choose your language, tap Voice and download an Enhanced or Premium voice. (On older iOS: Accessibility > Spoken Content > Voices.) The app uses it automatically." = "For a more natural voice when the app talks back, go to Settings > Accessibility > Read & Speak > Voices, choose your language, tap Voice and download an Enhanced or Premium voice. (On older iOS: Accessibility > Spoken Content > Voices.) The app uses it automatically.";
+"Your best installed voice is used automatically. More voices are in Settings > Accessibility > Read & Speak > Voices (on older iOS: Spoken Content > Voices)." = "Your best installed voice is used automatically. More voices are in Settings > Accessibility > Read & Speak > Voices (on older iOS: Spoken Content > Voices).";
 "Everything stays on your device. Chats last only until you close the app, nothing is shared, and there's no account. The app goes online only to download the models you choose." = "Everything stays on your device. Chats last only until you close the app, nothing is shared, and there's no account. The app goes online only to download the models you choose.";
 "Report an Answer" = "Report an Answer";
 "Report this answer" = "Report this answer";

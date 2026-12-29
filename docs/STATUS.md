@@ -53,7 +53,33 @@ _Updated 2026-12-28._
   excerpt, the question and an answer. It loads every layer on the GPU (`n_gpu_layers = 999`).
   On the GPU, Stop waits for the prompt pass to finish (a llama.cpp limitation).
 - Reasoning text (`<think>`) is hidden, and output is cleaned up in `ModelOutputFilter.swift`.
-- Tests: 81 unit tests in `Control LLMTests`, using a fake engine (no model needed).
+- Tests: 95 unit tests in `Control LLMTests`, using a fake engine (no model needed), and an
+  opt-in conversation benchmark that runs the real models (see AGENTS.md).
+
+## In progress for the next version (on `engine-hardening`, not released yet)
+
+From the owner trying 2.0 on 2026-12-28 (notes in `docs/ideas/next-iteration.md`, which is
+only on this Mac):
+
+- **Follow-up questions:** each question used to reach the model alone, so it couldn't
+  follow a conversation. Now up to 4 earlier questions and answers go with it (2 with a file
+  attached), shortened to 1,200 characters each, oldest dropped first when they don't fit.
+  With a long file, the newest one is still kept, cut to 500 characters.
+  The model is told when older messages were left out. Check with the conversation
+  benchmark (see AGENTS.md).
+- **Voice directions:** iOS 27 calls it Settings > Accessibility > Read & Speak > Voices
+  ("Lectura y voz", "Lire et énoncer"); the older name is kept for older iOS.
+- **Grabbers** removed from the pages under Settings, which close with their X.
+- **Avatar screen:** a haptic on the voice button, and rings spread from it while listening.
+- **Loading screen:** 3 seconds longer, then waits for the GPU warm-up and the selected
+  model to load (up to 20 seconds more), so the app responds as soon as it opens.
+- **Conversation benchmark, 2026-12-29** (simulator, final code): every model passed all 9
+  checks: LFM3 1.7B, Qwen 3.5 2B, SmolLM3, Gemma 4 E2B, Granite 4.2 3B. Simulator times
+  aren't meaningful for a phone. A control run with the earlier messages left out passed only
+  2 of 9 for every model (the two file questions, whose answers are in the file), so the
+  checks do catch a model that can't see the conversation.
+- Not yet timed on a real iPhone: the earlier messages are read again before every answer,
+  which may delay the first word in a long chat.
 
 ## Reviews
 

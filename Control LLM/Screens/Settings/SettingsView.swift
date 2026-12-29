@@ -29,7 +29,7 @@ struct SettingsView: View {
             .ignoresSafeArea()
             
             VStack {
-                // Grab bar, same as the other sheets'
+                // Grab bar: Settings is the only sheet that drags down to close
                 RoundedRectangle(cornerRadius: 3)
                     .fill(ColorManager.shared.whiteTextColor)
                     .frame(width: 50, height: 6)

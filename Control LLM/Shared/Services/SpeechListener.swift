@@ -534,6 +534,8 @@ final class AudioSessionLease {
                         try audio.setCategory(.playAndRecord, mode: .default,
                                               options: [.defaultToSpeaker, .duckOthers, .allowBluetoothA2DP])
                     }
+                    // So the voice button's tap can still be felt while the mic is on.
+                    try? audio.setAllowHapticsAndSystemSoundsDuringRecording(true)
                     try audio.setActive(true)
                     c.resume()
                 } catch {

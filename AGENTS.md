@@ -32,10 +32,19 @@ publicly. A change that breaks these makes both of them false:
 
 ## Commands
 
-Tests (81 unit tests, using a fake engine). "LF 17 Pro" is the simulator on this Mac; any iOS 18.5+ simulator works:
+Tests (95 unit tests, using a fake engine, plus the conversation benchmark below, which is off by default). "LF 17 Pro" is the simulator on this Mac; any iOS 18.5+ simulator works:
 
 ```bash
 xcodebuild test -project "Control LLM.xcodeproj" -scheme "Control LLM" -destination "platform=iOS Simulator,name=LF 17 Pro" -parallel-testing-enabled NO -only-testing:"Control LLMTests"
+```
+
+The conversation benchmark: real models, scripted multi-turn chats, checking that each reply
+follows the thread (and timing it). Off in normal runs. It uses every model downloaded in the
+simulator's copy of the app ("LF 17 Pro Max" has them); the report is printed between
+"BENCHMARK REPORT" lines. Run it after any change to prompts, history or the engine:
+
+```bash
+TEST_RUNNER_CONTROL_BENCH=1 xcodebuild test -project "Control LLM.xcodeproj" -scheme "Control LLM" -destination "platform=iOS Simulator,name=LF 17 Pro Max" -parallel-testing-enabled NO -only-testing:"Control LLMTests/ConversationBenchmark"
 ```
 
 A release. First raise `CURRENT_PROJECT_VERSION` in the project, since every upload needs a
@@ -49,6 +58,16 @@ asc versions attach-build --version-id VERSION_ID --build-id BUILD_ID
 asc validate --app 6752229004 --version-id VERSION_ID
 asc review submit --app 6752229004 --version-id VERSION_ID --build-id BUILD_ID --platform IOS --confirm
 ```
+
+## Adding or changing a model
+
+Before a model is offered in `ModelCatalog.swift` (new model, new file of the same model, or
+a llama.cpp update), download it in the "LF 17 Pro Max" simulator and run the conversation
+benchmark above for it (`TEST_RUNNER_CONTROL_BENCH_MODELS=<part of its file name>`). It must
+pass every check. The app sends earlier messages the same way for every model, but how well a
+small model uses them varies, and a model whose chat format the app doesn't handle would lose
+the thread. That bug made the owner repeat himself in 2.0. Record the result in
+`docs/STATUS.md`.
 
 ## Gotchas
 

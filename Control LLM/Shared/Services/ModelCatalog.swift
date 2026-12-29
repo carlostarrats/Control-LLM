@@ -10,6 +10,9 @@
 //
 //  Models needing a newer engine than b13759 (Vendor/llama) won't load.
 //
+//  Before adding or changing a model here, run the conversation benchmark for
+//  it and make sure it passes (see "Adding or changing a model" in AGENTS.md).
+//
 
 import Foundation
 

@@ -281,16 +281,10 @@ struct AppearanceView: View {
     var body: some View {
         NavigationView {
             VStack(spacing: 0) {
-                // Header with grabber
+                // Header. No grabber: this page doesn't drag down; the X closes it.
                 VStack(spacing: 0) {
-                    // Enhanced grab bar with larger invisible touch area
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(ColorManager.shared.whiteTextColor)
-                        .frame(width: 50, height: 6)
-                        .padding(.top, 8)
-                        .padding(.bottom, 8)
-                        .contentShape(Rectangle())
-                        .frame(width: UIDevice.current.userInterfaceIdiom == .pad ? 120 : 80, height: UIDevice.current.userInterfaceIdiom == .pad ? 50 : 40)
+                    Color.clear
+                        .frame(height: UIDevice.current.userInterfaceIdiom == .pad ? 50 : 40)
                     
                     // Header
                     HStack {

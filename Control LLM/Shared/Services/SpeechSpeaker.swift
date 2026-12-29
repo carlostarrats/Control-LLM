@@ -7,7 +7,7 @@
 //  sentence instead of after the whole answer. Uses the best Apple voice
 //  installed for the language (Premium, then Enhanced, then the default);
 //  better voices are a free download in iPhone Settings > Accessibility >
-//  Spoken Content > Voices.
+//  Read & Speak > Voices (Spoken Content on older iOS).
 //
 
 import AVFoundation

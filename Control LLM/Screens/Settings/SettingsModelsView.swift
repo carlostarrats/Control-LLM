@@ -13,15 +13,10 @@ struct SettingsModelsView: View {
     var body: some View {
         NavigationView {
             VStack(spacing: 0) {
-                // Header with grabber
+                // Header. No grabber: this page doesn't drag down; the X closes it.
                 VStack(spacing: 0) {
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(ColorManager.shared.whiteTextColor)
-                        .frame(width: 50, height: 6)
-                        .padding(.top, 8)
-                        .padding(.bottom, 12)
-                        .contentShape(Rectangle())
-                        .frame(width: UIDevice.current.userInterfaceIdiom == .pad ? 120 : 80, height: UIDevice.current.userInterfaceIdiom == .pad ? 50 : 40)
+                    Color.clear
+                        .frame(height: UIDevice.current.userInterfaceIdiom == .pad ? 50 : 40)
 
                     HStack {
                         HStack(spacing: 8) {
@@ -487,16 +482,10 @@ struct UnusedModelsSheet: View {
         }
             .padding(.bottom, 12)
             .safeAreaInset(edge: .top) {
-                // Header
+                // Header. No grabber: this page doesn't drag down; the X closes it.
                 VStack(spacing: 0) {
-                    // Enhanced grab bar with larger invisible touch area
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(ColorManager.shared.whiteTextColor)
-                        .frame(width: 50, height: 6)
-                        .padding(.top, 8)
-                        .padding(.bottom, 12)
-                        .contentShape(Rectangle())
-                        .frame(width: UIDevice.current.userInterfaceIdiom == .pad ? 120 : 80, height: UIDevice.current.userInterfaceIdiom == .pad ? 50 : 40)
+                    Color.clear
+                        .frame(height: UIDevice.current.userInterfaceIdiom == .pad ? 50 : 40)
                     
                     // Header
                     HStack {
@@ -620,8 +609,8 @@ private struct SpokenVoiceSection: View {
                         .foregroundColor(colorManager.greyTextColor)
                 }
                 Text(voice.map { $0.quality == .default } ?? true
-                     ? NSLocalizedString("For a more natural voice when the app talks back, download an Enhanced or Premium voice in Settings > Accessibility > Spoken Content > Voices. The app uses it automatically.", comment: "")
-                     : NSLocalizedString("Your best installed voice is used automatically. More voices are in Settings > Accessibility > Spoken Content > Voices.", comment: ""))
+                     ? NSLocalizedString("For a more natural voice when the app talks back, go to Settings > Accessibility > Read & Speak > Voices, choose your language, tap Voice and download an Enhanced or Premium voice. (On older iOS: Accessibility > Spoken Content > Voices.) The app uses it automatically.", comment: "")
+                     : NSLocalizedString("Your best installed voice is used automatically. More voices are in Settings > Accessibility > Read & Speak > Voices (on older iOS: Spoken Content > Voices).", comment: ""))
                     .font(.custom("IBMPlexMono", size: 12))
                     .foregroundColor(colorManager.greyTextColor)
                     .fixedSize(horizontal: false, vertical: true)

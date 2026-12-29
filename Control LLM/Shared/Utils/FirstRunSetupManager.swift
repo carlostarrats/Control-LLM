@@ -39,8 +39,29 @@ class FirstRunSetupManager: ObservableObject {
             llm_bridge_preload_metal_shaders()
         }
         
-        // Step 3: Simulate progress updates for 16 seconds (18 total)
+        // Step 3: Progress updates for 19 seconds
         await simulateProgressUpdates()
+
+        // The app used to have more setup steps after this screen, which gave
+        // the GPU warm-up time to finish. Now the chat opens straight away, so
+        // wait here until the warm-up is done (up to 20 seconds more on a slow
+        // device) and the app responds as soon as it opens.
+        let waitUntil = Date().addingTimeInterval(20)
+        while !llm_bridge_metal_shaders_ready() && Date() < waitUntil {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        // After an update a model is usually installed: load it now, within the
+        // same limit, so the first question doesn't wait for it. (The chat
+        // screen asks for it again; that's a no-op once it's loaded. On a
+        // first install there's no model yet and this returns at once.)
+        let preloaded = Flag()
+        Task { @MainActor in
+            if !AppEnvironment.isRunningTests { await HybridLLMService.shared.preloadSelectedModel() }
+            preloaded.set()
+        }
+        while !preloaded.isSet && Date() < waitUntil {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
         
         // Step 4: Finalize (1 second)
         updateStatus(NSLocalizedString("> FINALIZING AI ENGINE...", comment: ""))
@@ -68,7 +89,7 @@ class FirstRunSetupManager: ObservableObject {
         return hasCompletedFirstRun
     }
     
-    /// Simulates progress updates during setup (16 seconds total)
+    /// Simulates progress updates during setup (19 seconds total)
     private func simulateProgressUpdates() async {
         let messages = [
             NSLocalizedString("> OPTIMIZING MATRIX OPERATIONS...", comment: ""),
@@ -82,13 +103,14 @@ class FirstRunSetupManager: ObservableObject {
             NSLocalizedString("> PREPARING INFERENCE ENGINE...", comment: "")
         ]
         
-        // 16 seconds total with 32 steps = 0.5 seconds per step
-        let totalSteps = 32
+        // 19 seconds total with 38 steps = 0.5 seconds per step. Three seconds
+        // longer than it was, so the app is ready to use the moment it opens.
+        let totalSteps = 38
         let baseProgress = 0.2
-        let progressIncrement = 0.7 / Double(totalSteps) // 0.7 progress over 32 steps (0.2 to 0.9)
+        let progressIncrement = 0.7 / Double(totalSteps) // 0.7 progress over 38 steps (0.2 to 0.9)
         
         for step in 0..<totalSteps {
-            // Update progress every 0.5 seconds for exactly 16 seconds total
+            // Update progress every 0.5 seconds for 19 seconds total
             try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
             
             let currentProgress = baseProgress + (Double(step) * progressIncrement)
@@ -118,4 +140,12 @@ class FirstRunSetupManager: ObservableObject {
             self.isComplete = true
         }
     }
+}
+
+/// Set once, read from any thread.
+private final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    var isSet: Bool { lock.withLock { value } }
+    func set() { lock.withLock { value = true } }
 }

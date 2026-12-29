@@ -130,6 +130,11 @@ final class ChatSessionViewModel: ObservableObject {
         // The file stays attached, so follow-up questions use it too, until
         // it's removed or replaced.
         if document != nil { attachmentAsked = true }
+        // Earlier questions and answers, so the model can follow the
+        // conversation. Turns that ended with no answer are left out.
+        let history = turns
+            .filter { !$0.answer.isEmpty }
+            .map { ChatExchange(question: $0.question, answer: $0.answer) }
         run += 1
         let thisRun = run
         let index = turns.count
@@ -142,7 +147,7 @@ final class ChatSessionViewModel: ObservableObject {
             var notice: String?
             var stopped = false
             do {
-                let outcome = try await service.generateResponse(userText: trimmed, document: document) { token in
+                let outcome = try await service.generateResponse(userText: trimmed, history: history, document: document) { token in
                     await MainActor.run {
                         guard let self, self.run == thisRun else { return }
                         self.turns[index].answer += token

@@ -59,14 +59,9 @@ struct AppIconsView: View {
 
     private var header: some View {
         VStack(spacing: 0) {
-            RoundedRectangle(cornerRadius: 3)
-                .fill(ColorManager.shared.whiteTextColor)
-                .frame(width: 50, height: 6)
-                .padding(.top, 8)
-                .padding(.bottom, 12)
-                .contentShape(Rectangle())
-                .frame(width: 80, height: 40)
-                .accessibilityHidden(true)
+            // No grabber: this page doesn't drag down; the X closes it.
+            Color.clear
+                .frame(height: 40)
 
             HStack {
                 HStack(spacing: 8) {

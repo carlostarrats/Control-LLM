@@ -6,16 +6,10 @@ struct FAQView: View {
     var body: some View {
         NavigationView {
             VStack(spacing: 0) {
-                // Header with grabber
+                // Header. No grabber: this page doesn't drag down; the X closes it.
                 VStack(spacing: 0) {
-                    // Enhanced grab bar with larger invisible touch area
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(ColorManager.shared.whiteTextColor)
-                        .frame(width: 50, height: 6)
-                        .padding(.top, 8)
-                        .padding(.bottom, 12)
-                        .contentShape(Rectangle())
-                        .frame(width: UIDevice.current.userInterfaceIdiom == .pad ? 120 : 80, height: UIDevice.current.userInterfaceIdiom == .pad ? 50 : 40)
+                    Color.clear
+                        .frame(height: UIDevice.current.userInterfaceIdiom == .pad ? 50 : 40)
 
                     HStack {
                         HStack(spacing: 8) {
@@ -106,7 +100,7 @@ struct FAQView: View {
             ),
             FAQItem(
                 question: NSLocalizedString("Voice", comment: ""),
-                answer: NSLocalizedString("Tap the wave next to the text box to speak instead of typing.\n\nOn the avatar screen, tap the wave at the bottom to talk with the model: it listens until you pause, answers out loud, then listens again. Tap the wave again to stop. Your questions and answers also appear in the chat.\n\nEverything runs on your device. For a more natural voice, download an Enhanced or Premium voice in Settings > Accessibility > Spoken Content > Voices.", comment: "")
+                answer: NSLocalizedString("Tap the wave next to the text box to speak instead of typing.\n\nOn the avatar screen, tap the wave at the bottom to talk with the model: it listens until you pause, answers out loud, then listens again. Tap the wave again to stop. Your questions and answers also appear in the chat.\n\nEverything runs on your device. For a more natural voice, go to Settings > Accessibility > Read & Speak > Voices, choose your language, tap Voice and download an Enhanced or Premium voice. (On older iOS: Accessibility > Spoken Content > Voices.)", comment: "")
             )
         ]
     }

@@ -33,6 +33,8 @@ void llm_bridge_reset_cancellation(void);
 // Warms up Metal shaders during first-run setup. Loads wait for it if it is
 // still running; they offload to Metal whether or not it ran this launch.
 void llm_bridge_preload_metal_shaders(void);
+/// True once the GPU warm-up started by llm_bridge_preload_metal_shaders has finished (or failed).
+bool llm_bridge_metal_shaders_ready(void);
 
 // Apply the model's built-in chat template with multiple messages.
 // roles[i] should be one of: "system", "user", "assistant". contents[i] is the message text.

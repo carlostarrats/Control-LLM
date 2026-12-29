@@ -184,7 +184,9 @@ int llm_bridge_apply_chat_template_messages(const char* const* roles, const char
             if (strcmp(role, "system") == 0) {
                 text += "<|system|>\n"; text += content; text += "\n";
             } else if (strcmp(role, "user") == 0) {
-                text += "<|user|>\n"; text += content;
+                text += "<|user|>\n"; text += content; text += "\n";
+            } else if (strcmp(role, "assistant") == 0) {
+                text += "<|assistant|>\n"; text += content; text += "\n";
             }
         }
         
@@ -697,6 +699,10 @@ void llm_bridge_cancel_generation(void) {
 }
 
 #endif
+
+bool llm_bridge_metal_shaders_ready(void) {
+    return s_metal_compilation_complete.load();
+}
 
 void llm_bridge_preload_metal_shaders(void) {
     NSLog(@"LlamaCppBridge: Starting Metal shader compilation...");

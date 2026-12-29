@@ -63,7 +63,12 @@ final class FakeEngine: InferenceEngine, @unchecked Sendable {
         record("unload")
     }
 
-    func generate(_ userText: String, document: AttachedFile?, maxTokens: Int) -> AsyncThrowingStream<String, Error> {
+    /// The earlier exchanges each generation was given, in order.
+    var histories: [[ChatExchange]] { lock.withLock { _histories } }
+    private var _histories: [[ChatExchange]] = []
+
+    func generate(_ userText: String, history: [ChatExchange], document: AttachedFile?, maxTokens: Int) -> AsyncThrowingStream<String, Error> {
+        lock.withLock { _histories.append(history) }
         record("generate")
         return AsyncThrowingStream { c in
             c.onTermination = { [weak self] termination in
@@ -371,6 +376,34 @@ struct ChatSessionViewModelTests {
 
         #expect(chat.answer == "Hello there")
         #expect(chat.errorMessage == nil)
+    }
+
+    @Test func sendsEarlierQuestionsAndAnswers() async {
+        let engine = FakeEngine()
+        let chat = ChatSessionViewModel(service: makeService(engine, Selection()))
+
+        chat.send("Do you know about design hiring at Microsoft?")
+        await waitUntil("first answer") { chat.phase == .idle }
+        chat.send("Product design")
+        await waitUntil("second answer") { chat.phase == .idle }
+
+        #expect(engine.histories.count == 2)
+        #expect(engine.histories[0].isEmpty)
+        #expect(engine.histories[1] == [ChatExchange(question: "Do you know about design hiring at Microsoft?",
+                                                     answer: "Hello there")])
+    }
+
+    @Test func leavesOutTurnsWithNoAnswer() async {
+        let engine = FakeEngine()
+        engine.script = { c in c.finish(throwing: LLMServiceError.outOfMemory) }
+        let chat = ChatSessionViewModel(service: makeService(engine, Selection()))
+
+        chat.send("first")
+        await waitUntil("failed") { chat.phase == .idle }
+        chat.send("second")
+        await waitUntil("idle") { chat.phase == .idle }
+
+        #expect(engine.histories.last == [])
     }
 
     @Test func showsEngineErrorAfterPartialAnswer() async {

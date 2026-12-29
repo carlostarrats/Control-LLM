@@ -151,7 +151,8 @@ final class HybridLLMService: ObservableObject {
 
     // MARK: - Generation
 
-    /// Streams an answer to `onToken` in order, loading the selected model first
+    /// Streams an answer to `onToken` in order, following on from `history`
+    /// (this chat's earlier questions and answers), loading the selected model first
     /// if needed. Returns `.truncated` if the model hit its length limit (the
     /// streamed text is still the answer). Throws `CancellationError` if the
     /// calling task is cancelled (Stop) or everything was stopped, and every
@@ -159,6 +160,7 @@ final class HybridLLMService: ObservableObject {
     @discardableResult
     func generateResponse(
         userText: String,
+        history: [ChatExchange] = [],
         document: AttachedFile? = nil,
         maxTokens: Int = 2048,
         onToken: @escaping (String) async -> Void
@@ -187,7 +189,7 @@ final class HybridLLMService: ObservableObject {
                 var firstWord: TimeInterval?
                 var outcome = GenerationOutcome.complete
                 do {
-                    for try await piece in engine.generate(userText, document: document, maxTokens: maxTokens) {
+                    for try await piece in engine.generate(userText, history: history, document: document, maxTokens: maxTokens) {
                         try Task.checkCancellation()
                         if firstWord == nil {
                             // Recorded now, so a stopped answer still counts.

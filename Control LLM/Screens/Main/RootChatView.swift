@@ -95,7 +95,7 @@ struct RootChatView: View {
         }
         .preferredColorScheme(.dark)
         // Load the selected model up front so the first answer starts quickly.
-        .task { await HybridLLMService.shared.preloadSelectedModel() }
+        .task { if !AppEnvironment.isRunningTests { await HybridLLMService.shared.preloadSelectedModel() } }
         .fullScreenCover(isPresented: $showScreensaver) {
             AvatarScreen(chat: chat) { showScreensaver = false }
                 .environmentObject(colorManager)
