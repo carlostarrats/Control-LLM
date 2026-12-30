@@ -479,17 +479,16 @@ struct NoModelView: View {
                     .foregroundColor(colorManager.mutedColor)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            // Same as the app's other buttons (Apply Changes, Delete Model).
             Button(action: onChooseModel) {
-                HStack(spacing: 8) {
-                    DotIconView(points: DotIcons.terminal, color: colorManager.questionColor, size: 16)
-                    Text(NSLocalizedString("Choose a model", comment: "Button that opens the Models page"))
-                        .font(.custom("IBMPlexMono", size: 14))
-                        .foregroundColor(colorManager.questionColor)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .overlay(Capsule().stroke(colorManager.questionColor.opacity(0.4), lineWidth: 1))
-                .contentShape(Capsule())
+                Text(NSLocalizedString("Choose a model", comment: "Button that opens the Models page"))
+                    .font(.custom("IBMPlexMono", size: 16))
+                    .foregroundColor(colorManager.questionColor)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16)
+                    .background(Color(hex: "#2A2A2A"))
+                    .cornerRadius(4)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
