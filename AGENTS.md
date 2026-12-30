@@ -47,6 +47,25 @@ simulator's copy of the app ("LF 17 Pro Max" has them); the report is printed be
 TEST_RUNNER_CONTROL_BENCH=1 xcodebuild test -project "Control LLM.xcodeproj" -scheme "Control LLM" -destination "platform=iOS Simulator,name=LF 17 Pro Max" -parallel-testing-enabled NO -only-testing:"Control LLMTests/ConversationBenchmark"
 ```
 
+A test copy on the owner's iPhone: "Control Dev", a separate app next to the real Control
+(its own models and settings). Find the phone's id with `xcrun devicectl list devices`:
+
+```bash
+xcodebuild build -project "Control LLM.xcodeproj" -scheme "Control LLM" -configuration Debug -destination "id=PHONE_ID" -derivedDataPath build/device PRODUCT_BUNDLE_IDENTIFIER=app.carlostarrats.control-llm.dev INFOPLIST_KEY_CFBundleDisplayName="Control Dev" -allowProvisioningUpdates
+xcrun devicectl device install app --device PHONE_ID "build/device/Build/Products/Debug-iphoneos/Control LLM.app"
+```
+
+The conversation benchmark on the phone, for real answer times. Control Dev has its own
+storage, so its models must be downloaded in it first, or copied from the simulator with
+`xcrun devicectl device copy to --device PHONE_ID --source PATH/TO/NAME.gguf --domain-type
+appDataContainer --domain-identifier app.carlostarrats.control-llm.dev --destination
+Documents/Models/NAME.gguf`. The test targets
+have no signing team in the project, so pass it:
+
+```bash
+TEST_RUNNER_CONTROL_BENCH=1 xcodebuild test -project "Control LLM.xcodeproj" -scheme "Control LLM" -destination "id=PHONE_ID" -derivedDataPath build/device PRODUCT_BUNDLE_IDENTIFIER=app.carlostarrats.control-llm.dev INFOPLIST_KEY_CFBundleDisplayName="Control Dev" DEVELOPMENT_TEAM=TV4QZT7A7X CODE_SIGN_STYLE=Automatic -allowProvisioningUpdates -parallel-testing-enabled NO -only-testing:"Control LLMTests/ConversationBenchmark"
+```
+
 A release. First raise `CURRENT_PROJECT_VERSION` in the project, since every upload needs a
 new build number:
 

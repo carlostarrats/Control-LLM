@@ -78,8 +78,19 @@ only on this Mac):
   aren't meaningful for a phone. A control run with the earlier messages left out passed only
   2 of 9 for every model (the two file questions, whose answers are in the file), so the
   checks do catch a model that can't see the conversation.
-- Not yet timed on a real iPhone: the earlier messages are read again before every answer,
-  which may delay the first word in a long chat.
+- **On the owner's iPhone 17 Pro, 2026-12-29** (as "Control Dev"): every model passed all 9
+  checks. In those short chats, first word on average: LFM3 0.4 s, Gemma 4 0.4 s, Qwen 3.5
+  0.7 s, SmolLM3 1.1 s. A long chat (four long answers, then a question about the first
+  message, the slowest case) passed on every model, with the first word on that last
+  question at Gemma 4 1.2 s, Qwen 3.5 2.2 s, SmolLM3 3.7 s: re-reading the conversation
+  adds a few seconds once a chat is long.
+- **Granite 4.2, and LFM3 on long answers, show nothing until the answer is finished**
+  (Granite often 30–80 s, up to 144 s), because they reason first and the app hides the
+  reasoning (`ModelOutputFilter`). Already true in 2.0. The wait now shows a thinking
+  indicator (a row of dotted blocks like the loading screen's bar, with a sweep running left
+  to right, then the seconds waited after 5 s), in `ThinkingIndicator.swift`.
+- **No model downloaded:** the empty chat says to download one, with a button that opens the
+  Models page, and the text box is turned off until one is installed.
 
 ## Reviews
 
@@ -89,6 +100,8 @@ found no issues. The last rounds covered the long-file handling.
 ## Next
 
 - Watch App Review. If Apple rejects it, the reason is shown in App Store Connect.
+- Once 2.0 is approved, release the `engine-hardening` work (above) as the next version:
+  merge it to `main`, raise the build number, and upload as described in AGENTS.md.
 - Try build 3 from TestFlight on a real iPhone, especially voice, the GPU speed, and a long
   PDF.
 - **From April 2027:** new uploads must be built with the iOS 27 SDK, and apps built with the

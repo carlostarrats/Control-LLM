@@ -16,6 +16,9 @@ import SwiftUI
 
 struct ChatPager: View {
     @ObservedObject var chat: ChatSessionViewModel
+    /// No model is installed yet: the empty page says how to get one.
+    var hasModel = true
+    var onChooseModel: () -> Void = {}
     @EnvironmentObject var colorManager: ColorManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -37,6 +40,10 @@ struct ChatPager: View {
                 )
                 .id(turn.id)
                 .transition(pageTransition)
+            } else if !hasModel {
+                NoModelView(onChooseModel: onChooseModel)
+                    .padding(.top, 24)
+                    .padding(.horizontal, 20)
             } else {
                 Text("Ask anything.")
                     .font(.custom("IBMPlexMono", size: 15))
@@ -251,9 +258,7 @@ struct PageContent: View {
                 .padding(.horizontal, -8)
 
             if turn.answer.isEmpty && isLatest && isGenerating && turn.errorMessage == nil {
-                Text("thinking…")
-                    .font(.custom("IBMPlexMono", size: 15))
-                    .foregroundColor(mutedColor)
+                ThinkingIndicator(color: mutedColor, since: turn.asked)
             }
 
             // An error can follow a partial answer (e.g. cut off at the
@@ -453,5 +458,41 @@ enum AnswerText {
         t = t.replacingOccurrences(of: #"\$\$([\s\S]+?)\$\$"#, with: "$1", options: .regularExpression)
         t = t.replacingOccurrences(of: #"\$([A-Za-z][A-Za-z0-9]{0,2}|[^\s\d$][^$\n]*=[^$\n]*[^\s$])\$"#, with: "$1", options: .regularExpression)
         return t
+    }
+}
+
+/// The empty chat before any model is downloaded (first launch, or after the
+/// last one is deleted): models run on the phone, so one has to be downloaded
+/// before a question can be answered.
+struct NoModelView: View {
+    var onChooseModel: () -> Void
+    @EnvironmentObject var colorManager: ColorManager
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(NSLocalizedString("Download a model to start.", comment: "Empty chat when no model is installed"))
+                    .font(.custom("IBMPlexMono", size: 15))
+                    .foregroundColor(colorManager.questionColor)
+                Text(NSLocalizedString("Models run on this device, so one has to be downloaded before you can ask anything.", comment: "Empty chat when no model is installed"))
+                    .font(.custom("IBMPlexMono", size: 15))
+                    .foregroundColor(colorManager.mutedColor)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Button(action: onChooseModel) {
+                HStack(spacing: 8) {
+                    DotIconView(points: DotIcons.terminal, color: colorManager.questionColor, size: 16)
+                    Text(NSLocalizedString("Choose a model", comment: "Button that opens the Models page"))
+                        .font(.custom("IBMPlexMono", size: 14))
+                        .foregroundColor(colorManager.questionColor)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .overlay(Capsule().stroke(colorManager.questionColor.opacity(0.4), lineWidth: 1))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

@@ -413,3 +413,10 @@
 "Tap the paperclip to attach a photo or a file: PDF, text, Markdown, CSV, JSON or RTF. The app reads the text on your device, including text in photos, screenshots and scanned PDFs, and sends it to the model with your question. Send without typing to get a summary. The file stays attached for follow-up questions until you remove it.\n\nThe models read text, not pictures, and only about 2,000 words at a time. For a longer file (up to about 150 pages), each question gets the parts that best match it, with their page numbers; a summary gets parts from across the whole file. For scanned PDFs, the first 12 pages are read. Files never leave your device." = "Touchez le trombone pour joindre une photo ou un fichier : PDF, texte, Markdown, CSV, JSON ou RTF. L'app lit le texte sur votre appareil, y compris le texte des photos, captures d'écran et PDF numérisés, et l'envoie au modèle avec votre question. Envoyez sans rien écrire pour obtenir un résumé. Le fichier reste joint pour d'autres questions jusqu'à ce que vous le retiriez.\n\nLes modèles lisent du texte, pas des images, et seulement environ 2 000 mots à la fois. Pour un fichier plus long (jusqu'à environ 150 pages), chaque question reçoit les parties qui lui correspondent le mieux, avec leurs numéros de page ; un résumé reçoit des parties de tout le fichier. Pour les PDF numérisés, les 12 premières pages sont lues. Les fichiers ne quittent jamais votre appareil.";
 "%@ · only the first part was read" = "%@ · seule la première partie a été lue";
 "%@ · long file: each question uses the parts that match it" = "%@ · long fichier : chaque question utilise les parties qui correspondent";
+
+// Empty chat when no model is installed
+"Download a model first" = "Téléchargez d'abord un modèle";
+"Download a model to start." = "Téléchargez un modèle pour commencer.";
+"Models run on this device, so one has to be downloaded before you can ask anything." = "Les modèles fonctionnent sur cet appareil : il faut en télécharger un avant de poser une question.";
+"Choose a model" = "Choisir un modèle";
+"%lld s waited" = "%lld s";

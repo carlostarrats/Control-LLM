@@ -23,6 +23,8 @@ struct ChatInputBar: View {
     var onRemoveAttachment: () -> Void = {}
     /// True while Settings or the avatar covers the chat; dictation stops.
     var isCovered = false
+    /// False until a model is downloaded: the box says so and nothing can be sent.
+    var canAsk = true
 
     @EnvironmentObject var colorManager: ColorManager
     @StateObject private var dictation = SpeechListener()
@@ -37,6 +39,7 @@ struct ChatInputBar: View {
     private let background = Color(hex: "#1D1D1D")
     private var sendDisabled: Bool {
         guard !isGenerating else { return false }
+        guard canAsk else { return true }
         if case .reading = attachment { return true }
         return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !canSendWithoutText
     }
@@ -58,6 +61,8 @@ struct ChatInputBar: View {
                         .frame(width: 32, height: 32)
                 }
                 .accessibilityLabel("Attach file")
+                .disabled(!canAsk)
+                .opacity(canAsk ? 1 : 0.4)
 
                 TextField(placeholder, text: $text, axis: .vertical)
                     .font(.custom("IBMPlexMono", size: 15))
@@ -65,6 +70,7 @@ struct ChatInputBar: View {
                     .tint(colorManager.questionColor)
                     .lineLimit(1...5)
                     .padding(.vertical, 6)
+                    .disabled(!canAsk)
 
                 Button(action: toggleDictation) {
                     DotIconView(points: DotIcons.wave, color: colorManager.questionColor)
@@ -72,6 +78,8 @@ struct ChatInputBar: View {
                         .frame(width: 32, height: 32)
                 }
                 .accessibilityLabel(dictation.isListening ? "Stop dictation" : "Dictate")
+                .disabled(!canAsk)
+                .opacity(canAsk ? 1 : 0.4)
 
                 Button(action: { isGenerating ? onStop() : send() }) {
                     Group {
@@ -158,6 +166,7 @@ struct ChatInputBar: View {
     }
 
     private var placeholder: String {
+        if !canAsk { return NSLocalizedString("Download a model first", comment: "Text box placeholder when no model is installed") }
         if dictation.isListening { return NSLocalizedString("Listening…", comment: "") }
         return dictation.errorMessage ?? NSLocalizedString("Ask something…", comment: "")
     }

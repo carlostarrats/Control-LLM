@@ -19,6 +19,8 @@
 //  Options (each prefixed with TEST_RUNNER_ on the command line):
 //  - CONTROL_BENCH_MODELS=qwen,gemma: only models whose file name contains one
 //    of those words.
+//  - CONTROL_BENCH_SCRIPTS=long: only scripts whose name contains one of
+//    those words.
 //  - CONTROL_BENCH_CONTROL=1: a control run that sends every message in a new
 //    chat, so the model sees no earlier messages. The checks should then mostly
 //    fail, which shows they really test following the thread. Failures are
@@ -30,6 +32,7 @@
 
 import Foundation
 import Testing
+import UIKit
 @testable import Control_LLM
 
 /// A check on one reply: it must contain one of `any` (if given), all of
@@ -105,6 +108,15 @@ struct ConversationScript {
             ("Not that language. I meant Python.",
              ReplyCheck(any: ["book", "crash course", "automate the boring", "fluent python", "think python", "learning python"], all: ["python"])),
         ]),
+        // The slowest case for speed: four long answers, all re-read before the
+        // fifth question, which needs the first message.
+        ConversationScript(name: "Long chat", turns: [
+            ("I'm Marco, a teacher in Ohio. Explain in detail how a bill becomes law in the United States.", nil),
+            ("Now explain in detail how the Supreme Court decides which cases to hear.", nil),
+            ("Explain in detail how presidential elections work, including the Electoral College.", nil),
+            ("Explain in detail how the Federal Reserve sets interest rates.", nil),
+            ("Going back to the start: what's my job, and which state do I live in?", ReplyCheck(all: ["teacher", "ohio"])),
+        ]),
         ConversationScript(name: "Following up on a long file", file: handbook, turns: [
             ("How many paid vacation days does an employee get?", ReplyCheck(any: ["30", "thirty"])),
             ("And how many of those can carry over to next year?", ReplyCheck(any: ["8", "eight"])),
@@ -156,6 +168,9 @@ struct ConversationBenchmark {
         // file is too long to send whole.
         #expect(ConversationScript.handbook.text.count > DocumentExcerpt.budget * 2)
         print("BENCHMARK REPORT" + (Self.isControlRun ? " (CONTROL RUN: no earlier messages sent)" : ""))
+        // On a real phone, a run takes long enough for auto-lock to cut it off.
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { UIApplication.shared.isIdleTimerDisabled = false }
 
         var failed: [String] = []
         for model in models {
@@ -165,7 +180,12 @@ struct ConversationBenchmark {
             await service.preloadSelectedModel()
             var passed = 0, checked = 0
             var report = ["", "## \(model)"]
-            for script in ConversationScript.all {
+            let scriptFilter = (ProcessInfo.processInfo.environment["CONTROL_BENCH_SCRIPTS"] ?? "")
+                .lowercased().split(separator: ",").map(String.init)
+            let scripts = ConversationScript.all.filter { script in
+                scriptFilter.isEmpty || scriptFilter.contains { script.name.lowercased().contains($0) }
+            }
+            for script in scripts {
                 var chat = ChatSessionViewModel(service: service)
                 func attachFile() async {
                     guard let file = script.file else { return }
@@ -192,8 +212,11 @@ struct ConversationBenchmark {
                         let finished = await Self.waitForReply(chat, started: started, firstWord: &firstWord)
                         reply = chat.answer.isEmpty ? "(error: \(chat.errorMessage ?? "none"))" : chat.answer
                         report.append("> **Model:** \(reply.replacingOccurrences(of: "\n", with: " "))")
-                        report.append(String(format: "(first word %.1fs, whole reply %.1fs; simulator times, slower than a phone)",
-                                             firstWord ?? -1, Date().timeIntervalSince(started)))
+                        let total = Date().timeIntervalSince(started)
+                        // No first word while streaming: the text came all at
+                        // once at the end (a model whose reasoning is hidden).
+                        let first = firstWord.map { String(format: "%.1fs", $0) } ?? "none until the end"
+                        report.append(String(format: "(first word %@, whole reply %.1fs on this device)", first, total))
                         if !finished {
                             gaveUp = true
                             report.append("(timed out after \(Int(Self.replyTimeout))s and was stopped)")

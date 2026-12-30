@@ -412,3 +412,10 @@
 "Tap the paperclip to attach a photo or a file: PDF, text, Markdown, CSV, JSON or RTF. The app reads the text on your device, including text in photos, screenshots and scanned PDFs, and sends it to the model with your question. Send without typing to get a summary. The file stays attached for follow-up questions until you remove it.\n\nThe models read text, not pictures, and only about 2,000 words at a time. For a longer file (up to about 150 pages), each question gets the parts that best match it, with their page numbers; a summary gets parts from across the whole file. For scanned PDFs, the first 12 pages are read. Files never leave your device." = "Toca el clip para adjuntar una foto o un archivo: PDF, texto, Markdown, CSV, JSON o RTF. La app lee el texto en tu dispositivo, incluido el texto de fotos, capturas de pantalla y PDF escaneados, y lo envía al modelo con tu pregunta. Envía sin escribir para obtener un resumen. El archivo sigue adjunto para más preguntas hasta que lo quites.\n\nLos modelos leen texto, no imágenes, y solo unas 2.000 palabras a la vez. En un archivo más largo (hasta unas 150 páginas), cada pregunta recibe las partes que mejor coinciden con ella, con sus números de página; un resumen recibe partes de todo el archivo. De los PDF escaneados se leen las primeras 12 páginas. Los archivos nunca salen de tu dispositivo.";
 "%@ · only the first part was read" = "%@ · solo se leyó la primera parte";
 "%@ · long file: each question uses the parts that match it" = "%@ · archivo largo: cada pregunta usa las partes que coinciden";
+
+// Empty chat when no model is installed
+"Download a model first" = "Primero descarga un modelo";
+"Download a model to start." = "Descarga un modelo para empezar.";
+"Models run on this device, so one has to be downloaded before you can ask anything." = "Los modelos funcionan en este dispositivo, así que hay que descargar uno antes de poder preguntar.";
+"Choose a model" = "Elegir un modelo";
+"%lld s waited" = "%lld s";

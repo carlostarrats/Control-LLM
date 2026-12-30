@@ -14,6 +14,9 @@ struct RootChatView: View {
     @State private var input: String = ""
     @State private var showSettings = false
     @State private var showScreensaver = false
+    @State private var showModels = false
+    @ObservedObject private var models = ModelManager.shared
+    private var hasModel: Bool { models.selectedModel != nil }
 
     @EnvironmentObject var colorManager: ColorManager
 
@@ -63,7 +66,7 @@ struct RootChatView: View {
                 .padding(.horizontal, 8)
                 .padding(.top, 4)
 
-                ChatPager(chat: chat)
+                ChatPager(chat: chat, hasModel: hasModel, onChooseModel: { showModels = true })
 
                 ChatInputBar(
                     text: $input,
@@ -85,7 +88,8 @@ struct RootChatView: View {
                         }
                     },
                     onRemoveAttachment: { chat.removeAttachment() },
-                    isCovered: showSettings || showScreensaver
+                    isCovered: showSettings || showScreensaver || showModels,
+                    canAsk: hasModel
                 )
                 .padding(.horizontal, 20)
                 .padding(.bottom, 6)
@@ -98,6 +102,12 @@ struct RootChatView: View {
         .task { if !AppEnvironment.isRunningTests { await HybridLLMService.shared.preloadSelectedModel() } }
         .fullScreenCover(isPresented: $showScreensaver) {
             AvatarScreen(chat: chat) { showScreensaver = false }
+                .environmentObject(colorManager)
+        }
+        // The empty chat's "Choose a model" opens the Models page directly.
+        .sheet(isPresented: $showModels) {
+            SettingsModelsView()
+                .settingsPage()
                 .environmentObject(colorManager)
         }
         .sheet(isPresented: $showSettings) {
